@@ -526,7 +526,7 @@ function Eventos({ api }: { api: ConferenciaApi }) {
 
 // ------------------------------------------------------------------ cadastros
 
-type Campo = { k: string; t: string; tipo?: 'texto' | 'numero' | 'data' | 'bool' | 'select' | 'posto'; op?: [string, string][]; obrig?: boolean; dica?: string; lista?: boolean };
+type Campo = { k: string; t: string; tipo?: 'texto' | 'numero' | 'data' | 'bool' | 'select' | 'posto'; op?: [string, string][]; obrig?: boolean; dica?: string; lista?: boolean; sugestoes?: boolean };
 
 const COMB_OP = Object.entries(NOME_COMBUSTIVEL) as [string, string][];
 const CADASTROS: Record<TabelaCadastro, { titulo: string; campos: Campo[] }> = {
@@ -550,7 +550,7 @@ const CADASTROS: Record<TabelaCadastro, { titulo: string; campos: Campo[] }> = {
       { k: 'kml_min', t: 'km/l mínimo', tipo: 'numero' },
       { k: 'kml_max', t: 'km/l máximo', tipo: 'numero' },
       { k: 'km_atual', t: 'KM atual', tipo: 'numero', lista: true },
-      { k: 'centro_custo', t: 'Centro de custo', lista: true },
+      { k: 'centro_custo', t: 'Centro de custo', lista: true, sugestoes: true, dica: 'Escolha na lista ou digite um novo' },
       { k: 'ativo', t: 'Ativo', tipo: 'bool', lista: true },
     ],
   },
@@ -640,7 +640,7 @@ function Cadastros({ api }: { api: ConferenciaApi }) {
           ))}
         </div>
         <input className="c-input c-busca" placeholder="Buscar…" value={busca} onChange={(e) => setBusca(e.target.value)} />
-        <button className="c-btn c-btn-primario" onClick={() => setEdit(tab === 'comb_precos' ? { vigente_desde: new Date().toISOString().slice(0, 10) } : { ativo: true, raio_m: 300 })}>+ Novo</button>
+        <button className="c-btn c-btn-primario" onClick={() => setEdit(tab === 'comb_precos' ? { vigente_desde: new Date().toISOString().slice(0, 10) } : tab === 'comb_postos' ? { ativo: true, raio_m: 300 } : { ativo: true })}>+ Novo</button>
       </div>
 
       {edit && (
@@ -660,8 +660,14 @@ function Cadastros({ api }: { api: ConferenciaApi }) {
                         {(c.tipo === 'posto' ? postos.map((p) => [String(p.id), String(p.nome)] as [string, string]) : c.op!).map(([v, t]) => <option key={v} value={v}>{t}</option>)}
                       </select>
                     ) : (
+                      <>{c.sugestoes && (
+                        <datalist id={`sug-${c.k}`}>
+                          {[...new Set((linhas ?? []).map((l) => String(l[c.k] ?? '').trim()).filter(Boolean))].sort().map((v) => <option key={v} value={v} />)}
+                        </datalist>
+                      )}
                       <input
                         className="c-input"
+                        list={c.sugestoes ? `sug-${c.k}` : undefined}
                         type={c.tipo === 'data' ? 'date' : 'text'}
                         inputMode={c.tipo === 'numero' ? 'decimal' : undefined}
                         value={String(edit[c.k] ?? '')}
@@ -673,7 +679,7 @@ function Cadastros({ api }: { api: ConferenciaApi }) {
                           if (m) setEdit({ ...edit, lat: m[1], lng: m[2] });
                           else setEdit({ ...edit, [c.k]: val });
                         }}
-                      />
+                      /></>
                     )}
                   </>
                 )}
