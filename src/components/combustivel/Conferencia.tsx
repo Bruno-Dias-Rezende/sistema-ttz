@@ -1,12 +1,12 @@
 'use client';
 // Tela do conferente: fila de abastecimentos com foto, conferência, consulta de multas, eventos e cadastros.
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { Abastecimento, ConferenciaApi, Evento, QuemDirigia, TabelaCadastro } from '@/lib/combustivel/tipos';
+import type { Abastecimento, ConferenciaApi, Evento, HistVinculo, MotoristaVinculo, QuemDirigia, TabelaCadastro, VinculoLinha } from '@/lib/combustivel/tipos';
 import { ALERTAS, NOME_COMBUSTIVEL, NOME_STATUS, dataHora, distancia, numero, placaFmt, reais, textoAlerta } from '@/lib/combustivel/tipos';
 import { MARCA } from '@/lib/marca';
 import { Marca } from './AppMotorista';
 
-type Aba = 'fila' | 'multas' | 'eventos' | 'cadastros';
+type Aba = 'fila' | 'vinculos' | 'multas' | 'eventos' | 'cadastros';
 
 const dec = (s: string) => {
   const n = Number(s.replace(/\./g, '').replace(',', '.'));
@@ -32,7 +32,7 @@ export default function Conferencia({ api }: { api: ConferenciaApi }) {
           <span className="c-topo-sis">{MARCA.sistema}</span>
         </div>
         <nav className="c-abas">
-          {([['fila', 'Conferência'], ['multas', 'Multas'], ['eventos', 'Celulares e trocas'], ['cadastros', 'Cadastros']] as [Aba, string][]).map(([k, t]) => (
+          {([['fila', 'Conferência'], ['vinculos', 'Vínculos'], ['multas', 'Multas'], ['eventos', 'Celulares e trocas'], ['cadastros', 'Cadastros']] as [Aba, string][]).map(([k, t]) => (
             <button key={k} className={`c-aba ${aba === k ? 'c-aba-ativa' : ''}`} onClick={() => setAba(k)}>{t}</button>
           ))}
         </nav>
@@ -49,6 +49,7 @@ export default function Conferencia({ api }: { api: ConferenciaApi }) {
       ) : (
         <main className="c-main">
           {aba === 'fila' && <Fila api={api} />}
+          {aba === 'vinculos' && <Vinculos api={api} />}
           {aba === 'multas' && <Multas api={api} />}
           {aba === 'eventos' && <Eventos api={api} />}
           {aba === 'cadastros' && <Cadastros api={api} />}
@@ -302,6 +303,156 @@ function Detalhe({ api, a, onFeito }: { api: ConferenciaApi; a: Abastecimento; o
   );
 }
 
+// ------------------------------------------------------------------ vínculos
+
+const FIM_VINCULO: Record<string, string> = {
+  outro_motorista: 'outro motorista assumiu pelo app',
+  troca_propria: 'o motorista trocou de veículo pelo app',
+  admin: 'alterado pelo conferente',
+};
+
+function Vinculos({ api }: { api: ConferenciaApi }) {
+  const [dados, setDados] = useState<{ veiculos: VinculoLinha[]; motoristas: MotoristaVinculo[] } | null>(null);
+  const [erro, setErro] = useState('');
+  const [busca, setBusca] = useState('');
+  const [editando, setEditando] = useState<string | null>(null);
+  const [historico, setHistorico] = useState<{ id: string; l: HistVinculo[] | null } | null>(null);
+  const [aviso, setAviso] = useState('');
+
+  const carregar = useCallback(() => {
+    setErro('');
+    api.vinculos().then(setDados).catch((e: Error) => setErro(e.message));
+  }, [api]);
+  useEffect(carregar, [carregar]);
+
+  const lista = useMemo(() => {
+    if (!dados) return [];
+    const b = busca.trim().toLowerCase().replace(/-/g, '');
+    return dados.veiculos.filter((v) => !b || v.placa.toLowerCase().includes(b) || v.modelo.toLowerCase().includes(b) || (v.motorista ?? '').toLowerCase().includes(b));
+  }, [dados, busca]);
+
+  const semVeiculo = dados?.motoristas.filter((m) => !m.veiculo_id) ?? [];
+
+  const abrirHistorico = async (id: string) => {
+    if (historico?.id === id) { setHistorico(null); return; }
+    setHistorico({ id, l: null });
+    try { setHistorico({ id, l: await api.historicoVinculos(id) }); } catch (e) { setErro((e as Error).message); setHistorico(null); }
+  };
+
+  if (erro) return <div className="c-pagina"><p className="c-erro">{erro}</p><button className="c-btn" onClick={carregar}>Tentar de novo</button></div>;
+  if (!dados) return <div className="c-pagina"><p className="c-muted">Carregando…</p></div>;
+
+  return (
+    <div className="c-pagina">
+      <h2>Vínculos motorista × veículo</h2>
+      <p className="c-muted">Quem está com cada veículo agora. O motorista também pode trocar pelo app. Ao vincular aqui, o app dele já abre com o veículo novo, e a mudança vai para o histórico (aba Multas) e para &quot;Celulares e trocas&quot;.</p>
+      {aviso && <p className="c-ok-msg">{aviso}</p>}
+      <div className="c-form-linha">
+        <label>Buscar<input className="c-input" value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Placa, modelo ou motorista" /></label>
+        <span className="c-muted">{dados.veiculos.filter((v) => v.motorista_id).length} de {dados.veiculos.length} veículos com motorista · {semVeiculo.length} motorista(s) sem veículo</span>
+      </div>
+      <div className="c-tabela-wrap">
+        <table className="c-tabela">
+          <thead><tr><th>Placa</th><th>Modelo</th><th>Motorista</th><th>Desde</th><th>Definido por</th><th></th></tr></thead>
+          <tbody>
+            {lista.map((v) => (
+              <FragmentoVinculo key={v.veiculo_id} v={v} dados={dados} api={api}
+                editando={editando === v.veiculo_id} setEditando={(b) => setEditando(b ? v.veiculo_id : null)}
+                historico={historico?.id === v.veiculo_id ? historico.l : undefined} abrirHistorico={() => abrirHistorico(v.veiculo_id)}
+                onSalvo={(msg) => { setAviso(msg); setEditando(null); setHistorico(null); carregar(); }} />
+            ))}
+            {lista.length === 0 && <tr><td colSpan={6} className="c-muted">Nenhum veículo encontrado.</td></tr>}
+          </tbody>
+        </table>
+      </div>
+      {semVeiculo.length > 0 && (
+        <>
+          <h4>Motoristas ativos sem veículo</h4>
+          <p className="c-muted">{semVeiculo.map((m) => m.nome).join(' · ')}</p>
+        </>
+      )}
+    </div>
+  );
+}
+
+function FragmentoVinculo({ v, dados, api, editando, setEditando, historico, abrirHistorico, onSalvo }: {
+  v: VinculoLinha; dados: { veiculos: VinculoLinha[]; motoristas: MotoristaVinculo[] }; api: ConferenciaApi;
+  editando: boolean; setEditando: (b: boolean) => void; historico: HistVinculo[] | null | undefined;
+  abrirHistorico: () => void; onSalvo: (msg: string) => void;
+}) {
+  const [escolha, setEscolha] = useState(v.motorista_id ?? '');
+  const [salvando, setSalvando] = useState(false);
+  const [erro, setErro] = useState('');
+  useEffect(() => { if (editando) { setEscolha(v.motorista_id ?? ''); setErro(''); } }, [editando, v.motorista_id]);
+
+  const placaDe = (id: string | null) => placaFmt(dados.veiculos.find((x) => x.veiculo_id === id)?.placa ?? '');
+  const novo = dados.motoristas.find((m) => m.id === escolha);
+  const efeitos: string[] = [];
+  if (escolha !== (v.motorista_id ?? '')) {
+    if (v.motorista && v.motorista_id !== escolha) efeitos.push(`${v.motorista} deixa o ${placaFmt(v.placa)} e fica sem veículo.`);
+    if (novo?.veiculo_id && novo.veiculo_id !== v.veiculo_id) efeitos.push(`${novo.nome} deixa o ${placaDe(novo.veiculo_id)}, que fica sem motorista.`);
+    if (novo) efeitos.push(`${novo.nome} passa a ver o ${placaFmt(v.placa)} no app.`);
+  }
+
+  const salvar = async () => {
+    setSalvando(true); setErro('');
+    const r = await api.vincular(v.veiculo_id, escolha || null);
+    setSalvando(false);
+    if (!r.ok) { setErro(r.mensagem ?? 'Não foi possível salvar.'); return; }
+    onSalvo(novo ? `${placaFmt(v.placa)} vinculado a ${novo.nome}.` : `${placaFmt(v.placa)} ficou sem motorista.`);
+  };
+
+  return (
+    <>
+      <tr>
+        <td><b>{placaFmt(v.placa)}</b></td>
+        <td>{v.modelo}</td>
+        <td>{v.motorista ?? <span className="c-muted">Sem motorista</span>}</td>
+        <td>{dataHora(v.desde)}</td>
+        <td>{!v.motorista_id ? '—' : v.origem === 'admin' ? `Conferente${v.definido_por ? ` ${v.definido_por}` : ''}` : 'Motorista (app)'}</td>
+        <td style={{ whiteSpace: 'nowrap' }}>
+          <button className="c-btn" onClick={() => setEditando(!editando)}>{editando ? 'Fechar' : v.motorista_id ? 'Trocar' : 'Vincular'}</button>{' '}
+          <button className="c-btn c-btn-fantasma" onClick={abrirHistorico}>Histórico</button>
+        </td>
+      </tr>
+      {editando && (
+        <tr><td colSpan={6}>
+          <div className="c-form-linha">
+            <label>Motorista do {placaFmt(v.placa)}
+              <select className="c-input" value={escolha} onChange={(e) => setEscolha(e.target.value)}>
+                <option value="">— Sem motorista —</option>
+                {dados.motoristas.map((m) => (
+                  <option key={m.id} value={m.id}>{m.nome}{m.veiculo_id && m.veiculo_id !== v.veiculo_id ? ` (hoje no ${placaDe(m.veiculo_id)})` : ''}</option>
+                ))}
+              </select>
+            </label>
+            <button className="c-btn c-btn-primario" disabled={salvando || escolha === (v.motorista_id ?? '')} onClick={salvar}>{salvando ? 'Salvando…' : 'Confirmar'}</button>
+            <button className="c-btn c-btn-fantasma" onClick={() => setEditando(false)}>Cancelar</button>
+          </div>
+          {efeitos.length > 0 && <ul className="c-muted">{efeitos.map((t) => <li key={t}>{t}</li>)}</ul>}
+          {erro && <p className="c-erro">{erro}</p>}
+        </td></tr>
+      )}
+      {historico !== undefined && (
+        <tr><td colSpan={6}>
+          {historico === null ? <p className="c-muted">Carregando…</p> : historico.length === 0 ? <p className="c-muted">Sem histórico.</p> : (
+            <table className="c-tabela">
+              <thead><tr><th>Motorista</th><th>Início</th><th>Fim</th><th>Como começou</th><th>Como terminou</th></tr></thead>
+              <tbody>{historico.map((h, i) => (
+                <tr key={i}>
+                  <td>{h.motorista}</td><td>{dataHora(h.inicio)}</td><td>{h.fim ? dataHora(h.fim) : 'atual'}</td>
+                  <td>{h.origem === 'admin' ? `Conferente${h.definido_por ? ` ${h.definido_por}` : ''}` : 'Motorista (app)'}</td>
+                  <td>{h.fim ? `${FIM_VINCULO[h.encerrado_por ?? ''] ?? '—'}${h.encerrado_por_usuario ? ` (${h.encerrado_por_usuario})` : ''}` : '—'}</td>
+                </tr>
+              ))}</tbody>
+            </table>
+          )}
+        </td></tr>
+      )}
+    </>
+  );
+}
+
 // ------------------------------------------------------------------ multas
 
 function Multas({ api }: { api: ConferenciaApi }) {
@@ -353,7 +504,9 @@ function Eventos({ api }: { api: ConferenciaApi }) {
   useEffect(() => { api.eventos().then(setL); }, [api]);
   const txt = (e: Evento) =>
     e.tipo === 'celular_ativado' ? `ativou o acesso em um celular${e.detalhe.desligou_anterior ? ' (o celular anterior foi desconectado)' : ''}`
-      : e.tipo === 'troca_veiculo' ? `assumiu o veículo ${e.placa ? placaFmt(e.placa) : ''}${e.detalhe.motorista_anterior ? ' (estava com outro motorista)' : ''}` : e.tipo;
+      : e.tipo === 'troca_veiculo' ? `assumiu o veículo ${e.placa ? placaFmt(e.placa) : ''}${e.detalhe.motorista_anterior ? ' (estava com outro motorista)' : ''}`
+      : e.tipo === 'vinculo_admin' ? `foi vinculado ao veículo ${e.placa ? placaFmt(e.placa) : ''} pelo conferente ${e.detalhe.por ?? ''}${e.detalhe.motorista_anterior_nome ? ` (antes com ${e.detalhe.motorista_anterior_nome})` : ''}`
+      : e.tipo === 'desvinculo_admin' ? `foi desvinculado do veículo ${e.placa ? placaFmt(e.placa) : ''} pelo conferente ${e.detalhe.por ?? ''}` : e.tipo;
   return (
     <div className="c-pagina">
       <h2>Celulares ativados e trocas de veículo</h2>
@@ -361,7 +514,7 @@ function Eventos({ api }: { api: ConferenciaApi }) {
       {!l ? <p className="c-muted">Carregando…</p> : (
         <ul className="c-eventos">
           {l.map((e) => (
-            <li key={e.id}><span className={`c-ev-ico ev-${e.tipo}`}>{e.tipo === 'celular_ativado' ? '📱' : '🔁'}</span>
+            <li key={e.id}><span className={`c-ev-ico ev-${e.tipo}`}>{e.tipo === 'celular_ativado' ? '📱' : e.tipo.endsWith('_admin') ? '🔗' : '🔁'}</span>
               <div><b>{e.motorista ?? '—'}</b> {txt(e)}<small>{dataHora(e.criado_em)}</small></div></li>
           ))}
           {l.length === 0 && <li className="c-muted">Nenhum evento ainda.</li>}

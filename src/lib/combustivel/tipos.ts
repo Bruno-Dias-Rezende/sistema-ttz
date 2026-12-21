@@ -153,6 +153,29 @@ export type Evento = {
   detalhe: Record<string, unknown>;
 };
 
+export type VinculoLinha = {
+  veiculo_id: string;
+  placa: string;
+  modelo: string;
+  motorista_id: string | null;
+  motorista: string | null;
+  desde: string | null;
+  origem: 'app' | 'admin' | null;
+  definido_por: string | null;
+};
+
+export type MotoristaVinculo = { id: string; nome: string; veiculo_id: string | null };
+
+export type HistVinculo = {
+  motorista: string;
+  inicio: string;
+  fim: string | null;
+  origem: string;
+  definido_por: string | null;
+  encerrado_por: string | null;
+  encerrado_por_usuario: string | null;
+};
+
 export type TabelaCadastro = 'comb_motoristas' | 'comb_veiculos' | 'comb_postos' | 'comb_precos';
 
 export interface ConferenciaApi {
@@ -165,6 +188,9 @@ export interface ConferenciaApi {
   conferir(id: number, acao: 'aprovado' | 'correcao' | 'recusado', litros: number | null, valor: number | null, obs: string | null): Promise<Resp<{ preco_litro?: number; kml?: number }>>;
   quemDirigia(placa: string, quando: string): Promise<QuemDirigia>;
   eventos(): Promise<Evento[]>;
+  vinculos(): Promise<{ veiculos: VinculoLinha[]; motoristas: MotoristaVinculo[] }>;
+  vincular(veiculoId: string, motoristaId: string | null): Promise<{ ok: boolean; mensagem?: string }>;
+  historicoVinculos(veiculoId: string): Promise<HistVinculo[]>;
   listar(tabela: TabelaCadastro): Promise<Record<string, unknown>[]>;
   salvar(tabela: TabelaCadastro, linha: Record<string, unknown>): Promise<{ ok: boolean; mensagem?: string }>;
 }

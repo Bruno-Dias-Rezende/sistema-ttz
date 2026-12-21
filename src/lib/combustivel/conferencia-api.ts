@@ -9,7 +9,7 @@ const erroClaro = (e: { message?: string; code?: string } | null) => {
 };
 // Conferência: usa o login do Supabase Auth + RLS (só quem está em comb_conferentes enxerga os dados).
 import { supabaseBrowser } from '@/lib/supabase/browser';
-import type { Abastecimento, ConferenciaApi, Evento, QuemDirigia, TabelaCadastro } from './tipos';
+import type { Abastecimento, ConferenciaApi, Evento, HistVinculo, MotoristaVinculo, QuemDirigia, TabelaCadastro, VinculoLinha } from './tipos';
 
 const DOMINIO_INTERNO = 'usuarios.arizona.local'; // login só com o usuário: "carol" → carol@usuarios.arizona.local
 
@@ -85,6 +85,62 @@ export const conferenciaApi: ConferenciaApi = {
       motorista: (e.motorista as { nome?: string } | null)?.nome ?? null,
       placa: (e.veiculo as { placa?: string } | null)?.placa ?? null,
     })) as Evento[];
+  },
+
+  async vinculos() {
+    const sb = supabaseBrowser();
+    const [vei, mot, vin, hist] = await Promise.all([
+      sb.from('comb_veiculos').select('id, placa, modelo').eq('ativo', true).order('placa'),
+      sb.from('comb_motoristas').select('id, nome').eq('ativo', true).order('nome'),
+      sb.from('comb_vinculos').select('veiculo_id, motorista_id, desde'),
+      sb.from('comb_vinculos_historico').select('*').is('fim', null),
+    ]);
+    const erro = vei.error ?? mot.error ?? vin.error ?? hist.error;
+    if (erro) throw erroClaro(erro);
+    const nomes = new Map((mot.data ?? []).map((m) => [m.id as string, m.nome as string]));
+    const vinc = new Map((vin.data ?? []).map((v) => [v.veiculo_id as string, v]));
+    const aberto = new Map((hist.data ?? []).map((h) => [h.veiculo_id as string, h as Record<string, unknown>]));
+    const veiculos: VinculoLinha[] = (vei.data ?? []).map((v) => {
+      const vi = vinc.get(v.id);
+      const h = aberto.get(v.id);
+      return {
+        veiculo_id: v.id, placa: v.placa, modelo: v.modelo,
+        motorista_id: vi?.motorista_id ?? null,
+        motorista: vi ? nomes.get(vi.motorista_id) ?? '(motorista inativo)' : null,
+        desde: vi?.desde ?? null,
+        origem: vi ? ((h?.origem as 'app' | 'admin') ?? 'app') : null,
+        definido_por: (h?.definido_por as string) ?? null,
+      };
+    });
+    const doMot = new Map((vin.data ?? []).map((v) => [v.motorista_id as string, v.veiculo_id as string]));
+    const motoristas: MotoristaVinculo[] = (mot.data ?? []).map((m) => ({ id: m.id, nome: m.nome, veiculo_id: doMot.get(m.id) ?? null }));
+    return { veiculos, motoristas };
+  },
+
+  async vincular(veiculoId, motoristaId) {
+    const { data, error } = await supabaseBrowser().rpc('comb_vincular_admin', { p_veiculo: veiculoId, p_motorista: motoristaId });
+    if (error) {
+      const m = erroClaro(error).message;
+      return { ok: false, mensagem: /comb_vincular_admin|function/i.test(m) ? 'Função nova ainda não instalada no banco. Rode o bloco 7 (vínculos) no SQL Editor do Supabase.' : m };
+    }
+    const r = data as { status: string; mensagem?: string };
+    return r.status === 'ok' ? { ok: true } : { ok: false, mensagem: r.mensagem };
+  },
+
+  async historicoVinculos(veiculoId) {
+    const { data, error } = await supabaseBrowser()
+      .from('comb_vinculos_historico')
+      .select('*, motorista:comb_motoristas(nome)')
+      .eq('veiculo_id', veiculoId)
+      .order('inicio', { ascending: false })
+      .limit(20);
+    if (error) throw erroClaro(error);
+    return (data ?? []).map((h: Record<string, unknown>) => ({
+      motorista: (h.motorista as { nome?: string } | null)?.nome ?? '—',
+      inicio: h.inicio as string, fim: (h.fim as string) ?? null, origem: (h.origem as string) ?? 'app',
+      definido_por: (h.definido_por as string) ?? null, encerrado_por: (h.encerrado_por as string) ?? null,
+      encerrado_por_usuario: (h.encerrado_por_usuario as string) ?? null,
+    })) as HistVinculo[];
   },
 
   async listar(tabela: TabelaCadastro) {

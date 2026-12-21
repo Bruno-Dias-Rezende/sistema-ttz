@@ -7,7 +7,7 @@ type Mot = { id: string; nome: string; cpf: string; telefone: string; cnh_valida
 type Vei = { id: string; placa: string; modelo: string; combustivel: Combustivel; tanque_litros: number; kml_min: number; kml_max: number; km_atual: number; centro_custo: string; ativo: boolean };
 type Pos = { id: string; nome: string; cnpj: string; cidade: string; lat: number; lng: number; raio_m: number; ativo: boolean };
 type Pre = { id: string; posto_id: string; combustivel: Combustivel; preco: number; vigente_desde: string };
-type Hist = { veiculo_id: string; motorista_id: string; inicio: string; fim: string | null };
+type Hist = { veiculo_id: string; motorista_id: string; inicio: string; fim: string | null; origem?: string; definido_por?: string | null; encerrado_por?: string | null; encerrado_por_usuario?: string | null };
 type Ab = Omit<Abastecimento, 'motorista_nome' | 'placa' | 'modelo' | 'tanque_litros' | 'kml_min' | 'kml_max' | 'posto_nome' | 'posto_cidade'> & { posto_informado: string | null };
 
 const espera = (ms = 250) => new Promise((r) => setTimeout(r, ms));
@@ -151,7 +151,7 @@ export const mockMotorista: MotoristaApi = {
     const outro = vinculos.get(veiculoId);
     if (outro === eu) return { status: 'ok', mudou: false };
     const meuAntigo = meuVeiculo(eu);
-    for (const h of historico) if (!h.fim && ((h.veiculo_id === veiculoId) || (h.motorista_id === eu))) h.fim = agora;
+    for (const h of historico) if (!h.fim && ((h.veiculo_id === veiculoId) || (h.motorista_id === eu))) Object.assign(h, { fim: agora, encerrado_por: h.veiculo_id === veiculoId ? 'outro_motorista' : 'troca_propria' });
     if (meuAntigo) vinculos.delete(meuAntigo);
     vinculos.set(veiculoId, eu);
     historico.push({ veiculo_id: veiculoId, motorista_id: eu, inicio: agora, fim: null });
@@ -288,6 +288,47 @@ export const mockConferencia: ConferenciaApi = {
     };
   },
   async eventos() { return [...eventos]; },
+  async vinculos() {
+    await espera(150);
+    const abertos = new Map(historico.filter((h) => !h.fim).map((h) => [h.veiculo_id, h]));
+    return {
+      veiculos: veiculos.filter((v) => v.ativo).map((v) => {
+        const m = vinculos.get(v.id) ?? null;
+        const h = abertos.get(v.id) as (Hist & { origem?: string; definido_por?: string }) | undefined;
+        return { veiculo_id: v.id, placa: v.placa, modelo: v.modelo, motorista_id: m, motorista: m ? motoristas.find((x) => x.id === m)?.nome ?? null : null,
+          desde: m ? h?.inicio ?? null : null, origem: m ? ((h?.origem as 'admin') ?? 'app') : null, definido_por: h?.definido_por ?? null };
+      }),
+      motoristas: motoristas.filter((m) => m.ativo).map((m) => ({ id: m.id, nome: m.nome, veiculo_id: meuVeiculo(m.id) })),
+    };
+  },
+  async vincular(veiculoId, motoristaId) {
+    await espera(250);
+    const agora = new Date().toISOString();
+    const outro = vinculos.get(veiculoId) ?? null;
+    if (outro === motoristaId) return { ok: true };
+    const antigo = motoristaId ? meuVeiculo(motoristaId) : null;
+    for (const h of historico as (Hist & Record<string, unknown>)[]) {
+      if (!h.fim && (h.veiculo_id === veiculoId || (motoristaId && h.motorista_id === motoristaId))) Object.assign(h, { fim: agora, encerrado_por: 'admin', encerrado_por_usuario: 'carolina' });
+    }
+    vinculos.delete(veiculoId);
+    if (antigo) vinculos.delete(antigo);
+    const placa = veiculos.find((v) => v.id === veiculoId)!.placa;
+    if (motoristaId) {
+      vinculos.set(veiculoId, motoristaId);
+      historico.push({ veiculo_id: veiculoId, motorista_id: motoristaId, inicio: agora, fim: null, origem: 'admin', definido_por: 'carolina' } as Hist);
+    }
+    evento(motoristaId ? 'vinculo_admin' : 'desvinculo_admin', (motoristaId ?? outro)!, placa,
+      { por: 'carolina', motorista_anterior: outro, motorista_anterior_nome: outro ? motoristas.find((m) => m.id === outro)?.nome : null });
+    return { ok: true };
+  },
+  async historicoVinculos(veiculoId) {
+    await espera(150);
+    return (historico as (Hist & Record<string, unknown>)[]).filter((h) => h.veiculo_id === veiculoId).sort((a, b) => b.inicio.localeCompare(a.inicio)).map((h) => ({
+      motorista: motoristas.find((m) => m.id === h.motorista_id)?.nome ?? '—', inicio: h.inicio, fim: h.fim,
+      origem: (h.origem as string) ?? 'app', definido_por: (h.definido_por as string) ?? null,
+      encerrado_por: (h.encerrado_por as string) ?? null, encerrado_por_usuario: (h.encerrado_por_usuario as string) ?? null,
+    }));
+  },
   async listar(tabela) {
     await espera(150);
     const l = tabelas[tabela];

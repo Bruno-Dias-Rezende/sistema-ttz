@@ -239,6 +239,7 @@ img { max-width: 100%; }
 .c-muted { color: var(--cor-texto-2); }
 .c-pad { padding: 14px; }
 .c-erro { color: var(--cor-erro); font-weight: 600; margin: 4px 0; }
+.c-ok-msg { color: #1f7a3a; background: #eaf6ee; border-radius: var(--raio-p); padding: 8px 12px; font-weight: 600; margin: 8px 0; }
 .c-link { background: none; border: 0; color: var(--cor-primaria); font-weight: 700; padding: 0; text-decoration: none; font-size: 13px; }
 .c-bloco { display: block; color: var(--cor-texto-2); font-weight: 400; font-size: 13px; margin-top: 2px; }
 .c-vazio { margin: auto; text-align: center; color: var(--cor-texto-2); padding: 40px; }
