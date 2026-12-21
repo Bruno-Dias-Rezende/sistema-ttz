@@ -215,6 +215,7 @@ export const ALERTAS: Record<string, { texto: string; grave: boolean }> = {
   LITROS_ACIMA_TANQUE: { texto: 'Litros acima da capacidade do tanque', grave: true },
   VALOR_DIFERENTE_DO_DIGITADO: { texto: 'Valor da bomba diferente do digitado', grave: false },
   KML_FORA_DA_FAIXA: { texto: 'Consumo (km/l) fora da faixa do veículo', grave: true },
+  VEICULO_INATIVO: { texto: 'Veículo desativado no cadastro', grave: true },
 };
 
 export const textoAlerta = (c: string) => ALERTAS[c]?.texto ?? c;

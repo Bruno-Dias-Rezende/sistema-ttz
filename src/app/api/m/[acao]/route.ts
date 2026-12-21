@@ -37,6 +37,22 @@ async function subirFoto(motoristaId: string, foto: File): Promise<string> {
 
 const apagarFoto = (caminho: string) => supabaseAdmin().storage.from(BUCKET).remove([caminho]).catch(() => {});
 
+// chama o banco depois de subir a foto: se o banco falhar, apaga a foto (não deixa arquivo solto no Storage)
+async function rpcComFoto(nome: string, args: Record<string, unknown>, caminho: string | null) {
+  try {
+    const r = await rpc(nome, args);
+    if (caminho && (r.status !== 'ok' || r.duplicado)) await apagarFoto(caminho);
+    return r;
+  } catch (e) {
+    if (caminho) await apagarFoto(caminho);
+    throw e;
+  }
+}
+
+// data/hora vinda do celular: só aceita ISO válido (senão o banco recusaria e o celular tentaria para sempre)
+const dataValida = (v: unknown) => (typeof v === 'string' && !Number.isNaN(Date.parse(v)) ? v : null);
+const uuidValido = (v: unknown) => (typeof v === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v) ? v : null);
+
 export async function POST(req: NextRequest, ctx: { params: Promise<{ acao: string }> }) {
   const { acao } = await ctx.params;
   const token = req.cookies.get(COOKIE)?.value ?? '';
@@ -94,24 +110,24 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ acao: stri
         const foto = fd.get('foto');
         if (!(foto instanceof File)) return json({ status: 'erro', mensagem: 'A foto da bomba é obrigatória.' });
 
+        if (!uuidValido(d.veiculoId)) return json({ status: 'erro', mensagem: 'Veículo inválido. Confirme o veículo novamente.' });
         const caminho = await subirFoto(motoristaId, foto);
-        const r = await rpc('comb_registrar', {
+        const r = await rpcComFoto('comb_registrar', {
           p_token: token,
           p_veiculo: d.veiculoId,
           p_km: Math.round(Number(d.km)),
           p_valor: Math.round(Number(d.valor)),
           p_litros: Math.round(Number(d.litros)),
-          p_posto: d.postoId || null,
+          p_posto: uuidValido(d.postoId),
           p_posto_informado: d.postoInformado || null,
           p_posto_sugerido_gps: !!d.postoSugeridoGps,
           p_lat: typeof d.lat === 'number' ? d.lat : null,
           p_lng: typeof d.lng === 'number' ? d.lng : null,
           p_precisao: typeof d.precisao === 'number' ? Math.round(d.precisao) : null,
           p_foto_path: caminho,
-          p_data_hora: d.dataHora || null,
-          p_id_cliente: typeof d.idCliente === 'string' && /^[0-9a-f-]{36}$/i.test(d.idCliente) ? d.idCliente : null,
-        });
-        if (r.status !== 'ok' || r.duplicado) await apagarFoto(caminho);
+          p_data_hora: dataValida(d.dataHora),
+          p_id_cliente: uuidValido(d.idCliente),
+        }, caminho);
         return json(r);
       }
 
@@ -123,15 +139,14 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ acao: stri
         const d = JSON.parse(String(fd.get('dados') ?? '{}'));
         const foto = fd.get('foto');
         const caminho = foto instanceof File ? await subirFoto(motoristaId, foto) : null;
-        const r = await rpc('comb_corrigir', {
+        const r = await rpcComFoto('comb_corrigir', {
           p_token: token,
           p_id: Number(d.id),
           p_km: d.km ? Math.round(Number(d.km)) : null,
           p_valor: d.valor ? Math.round(Number(d.valor)) : null,
           p_litros: d.litros ? Math.round(Number(d.litros)) : null,
           p_foto_path: caminho,
-        });
-        if (r.status !== 'ok' && caminho) await apagarFoto(caminho);
+        }, caminho);
         return json(r);
       }
 
