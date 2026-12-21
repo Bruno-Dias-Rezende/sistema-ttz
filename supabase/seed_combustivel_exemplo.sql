@@ -33,4 +33,6 @@ select v.id, m.id from comb_veiculos v join comb_motoristas m
     on (v.placa, m.cpf) in (('QLA1A23','12345678901'), ('QLB2B34','98765432100'), ('QLC3C45','45678912300'))
 on conflict do nothing;
 insert into comb_vinculos_historico (veiculo_id, motorista_id, inicio, origem)
-select veiculo_id, motorista_id, desde, 'admin' from comb_vinculos;
+select v.veiculo_id, v.motorista_id, v.desde, 'admin' from comb_vinculos v
+ where not exists (select 1 from comb_vinculos_historico h
+                    where h.veiculo_id = v.veiculo_id and h.motorista_id = v.motorista_id and h.fim is null);
