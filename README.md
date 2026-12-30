@@ -8,24 +8,26 @@ App web para celular (motorista) e tela de conferência (escritório). Next.js n
 | `/conferencia` | Conferente | Fila com foto + alertas, leitura de litros/valor da foto e OK; multas; celulares e trocas; cadastros |
 | `/` | Todos | Tela inicial com os dois acessos |
 
-## Regras principais
-- KM, litros e valor digitados pelo motorista são **inteiros** (123 km, 52 L, R$ 349). O conferente digita litros e valor exatos lidos na foto.
-- Login: 4 primeiros dígitos do CPF. Se dois motoristas tiverem os mesmos 4, o sistema pede o 5º e o 6º só para eles. O celular fica salvo (cookie seguro, 1 ano). **Um celular ativo por motorista**; cada ativação aparece em "Celulares e trocas". 8 tentativas erradas por IP bloqueiam por 15 min.
-- Vínculo motorista × veículo: o app sempre pergunta "Você está no veículo X?". Se o motorista escolher outro veículo, o vínculo do anterior é encerrado e ele terá que escolher no próximo acesso. **Toda troca fica no histórico com início e fim**, e a aba Multas responde "quem dirigia a placa X no dia/hora Y".
-- Data/hora gravadas pelo sistema; GPS sugere o posto (raio configurável por posto); uma foto da bomba, tirada na hora, reduzida no celular (~300 KB) e com carimbo de data/hora.
-- **Sem internet:** depois do primeiro acesso com sinal, o app abre mesmo offline (service worker), usa a cópia da sessão e da lista de postos (posto sugerido pelo GPS, que funciona sem sinal) e guarda o abastecimento com a foto no celular. Envia sozinho quando o sinal volta (no Android, até com o app fechado), sem duplicar (código único por registro). O conferente vê "Registrado sem internet · chegou às hh:mm". Trocar de veículo exige sinal.
-- Alertas automáticos: KM menor/salto alto, abasteceu de novo em < 3 h, valor maior que o tanque, posto fora da lista, GPS longe do posto, sem GPS, posto sem preço, veículo assumido de outro motorista nas últimas 24 h, CNH vencida. Litros acima do tanque e valor ÷ litros acima da tabela (+5%). Na conferência: preço/litro acima da tabela, litros da foto ≠ digitado, litros acima do tanque, valor da bomba ≠ digitado, km/l fora da faixa.
-- Conferente: Aprovar (com litros e valor da foto), Pedir correção (volta para o motorista com a mensagem) ou Recusar (com motivo). Tudo fica no histórico do registro.
+## Regras principais (versão 4, 30/12/2026)
+- **Perfis:** Administrativo (tudo), Conferente (só a Conferência e o "+ Lançar") e Motorista (só o celular, com CPF). As travas estão no banco (RLS e funções), não só na tela.
+- **Motorista:** KM, litros e valor com 2 casas; 3 fotos (painel, bomba, nota); posto pelo GPS; viagem; ARLA só em veículo marcado. No início vê a própria média, separada por porte.
+- **Sem internet:** o registro fica no celular com as fotos e é enviado uma vez só quando o sinal volta.
+- **Conferente:** corrige o que precisar e aprova; nada volta para o motorista. Descartar pede motivo. Quem lançou pelo escritório não aprova o próprio lançamento.
+- **Localização do posto:** o 1º abastecimento grava sozinho. O conferente só entra se o motorista disser que o GPS errou.
+- **Preço:** o último valor do litro aprovado no posto. **CTF ou Boleto** fica no cadastro do posto.
+- **Consumo:** trecho = KM do abastecimento − KM do anterior da placa. Média = soma dos km ÷ soma dos litros, por veículo ou por motorista (por porte), no mês ou no trimestre. ARLA e o que for marcado "Não entra no consumo" ficam fora. Pendente com alerta de KM só entra depois de conferido. A conta está em `src/lib/combustivel/consumo.ts` e é a mesma nas telas e no celular.
+- **Financeiro:** 1 a 15 vence dia 30; 16 ao fim do mês vence dia 15 do mês seguinte. O PDF marca como enviado.
+- **Conferir CTF:** lê o relatório "Por veículo" do portal e mostra o que falta ou está diferente.
 
 ## Como colocar no ar
-1. **Supabase** (projeto Sistema-Frota_SupaBase) → SQL Editor → cole e rode, na ordem, `supabase/migrations/0001_combustivel.sql`, `0002_litros_motorista.sql`, `0003_offline.sql` e `0004_permissoes.sql` (cada uma uma única vez; a 0004 pode ser repetida).
+1. **Supabase** (projeto Sistema-Frota_SupaBase) → SQL Editor → cole e rode, na ordem, `supabase/migrations/0001_combustivel.sql`, `0002_litros_motorista.sql`, ... até `0008_versao4.sql`.
    Para testar com dados fictícios, rode também `supabase/seed_combustivel_exemplo.sql` (só no banco de teste).
-2. **Conferente:** Authentication → Users → Add user → e-mail `carolina@usuarios.arizona.local` (ou um e-mail real) e senha. Depois, no SQL Editor:
+2. **1º Administrativo:** Authentication → Users → Add user → e-mail `nome@usuarios.arizona.local` e senha. Depois, no SQL Editor:
    ```sql
-   insert into comb_conferentes (user_id, nome)
-   select id, 'Carolina' from auth.users where email = 'carolina@usuarios.arizona.local';
+   insert into comb_conferentes (user_id, nome, usuario, perfil)
+   select id, 'Nome', 'nome', 'admin' from auth.users where email = 'nome@usuarios.arizona.local';
    ```
-   Na tela de login basta digitar `carolina` (o sistema completa o e-mail interno).
+   Os demais são criados na tela: Cadastros → Administrativos ou Conferentes → + Novo.
 3. **Vercel** → Add New Project → importe `Bruno-Dias-Rezende/sistema-ttz` → Environment Variables:
    - `NEXT_PUBLIC_SUPABASE_URL` = `https://biytifmizswhcxfxdmnu.supabase.co`
    - `NEXT_PUBLIC_SUPABASE_ANON_KEY` = Supabase → Project Settings → API Keys → anon / publishable
@@ -37,7 +39,6 @@ App web para celular (motorista) e tela de conferência (escritório). Next.js n
 npm install
 cp .env.example .env.local   # preencha as chaves
 npm run dev                  # http://localhost:3000
-npm run demo                 # gera demo/dist/index.html (protótipo com dados simulados)
 ```
 
 ## Estrutura
@@ -46,13 +47,12 @@ supabase/migrations/0001_combustivel.sql   banco: tabelas, regras (funções com
 src/app/m/combustivel/                     app do motorista
 src/app/conferencia/                       tela do conferente
 src/app/api/m/[acao]/route.ts              rotas do motorista (usam a service_role; validam o token do celular)
-src/components/combustivel/                telas (AppMotorista, Conferencia)
+src/app/api/c/[acao]/route.ts              rotas do escritório (lançar com fotos, criar usuário)
+src/components/combustivel/                telas, um arquivo por aba
 src/lib/combustivel/                       tipos, chamadas, foto, fila offline
 src/lib/marca.ts + src/app/globals.css     marca e cores (Grupo Arizona)
-demo/                                      protótipo: mesmas telas com banco simulado
+testes/banco/                              testes do banco (rodar a cada migração)
 ```
 
-## Próximos passos sugeridos
-- Painel do gestor: custo por veículo/motorista/posto/mês, km/l e ranking, fechamento por posto.
-- Importar a lista real de motoristas, veículos e postos (planilha → cadastro).
-- Leitura do QR Code da NFC-e para conferir litros, valor e CNPJ sozinho.
+## Dados reais
+Cadastros, lançamentos e relatórios reais **não** vão para este repositório. A carga é um SQL à parte, rodado direto no Supabase.

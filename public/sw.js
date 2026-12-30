@@ -1,7 +1,7 @@
 // Service worker do app do motorista (Grupo Arizona · Controle de Combustível)
 // - guarda a tela /m/combustivel e seus arquivos para abrir SEM internet
 // - envia em segundo plano os abastecimentos guardados no celular (Android/Chrome)
-const CACHE = 'arz-comb-v1';
+const CACHE = 'arz-comb-v4';
 const PAGINA = '/m/combustivel';
 const FIXOS = [PAGINA, '/manifest.webmanifest', '/icon-192.png', '/icon-512.png', '/marca/grupo-arizona-horizontal.png'];
 
@@ -81,10 +81,12 @@ async function enviarFila() {
   const db = await abrirBanco();
   const itens = await operacao(db, 'readonly', (s) => s.getAll());
   for (const it of itens) {
-    const { foto, chave, ...dados } = it;
+    const { foto, fotoPainel, fotoNf, chave, ...dados } = it;
     const fd = new FormData();
     fd.append('dados', JSON.stringify(dados));
     fd.append('foto', foto, 'bomba.jpg');
+    if (fotoPainel) fd.append('fotoPainel', fotoPainel, 'painel.jpg');
+    if (fotoNf) fd.append('fotoNf', fotoNf, 'nf.jpg');
     const r = await fetch('/api/m/registrar', { method: 'POST', body: fd, credentials: 'same-origin' }); // sem sinal: lança erro e o navegador tenta de novo depois
     if (r.status >= 500) throw new Error('servidor');
     const j = await r.json().catch(() => ({}));

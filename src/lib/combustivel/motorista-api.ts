@@ -29,21 +29,16 @@ export const motoristaApi: MotoristaApi = {
   veiculos: () => post('veiculos'),
   assumir: (veiculoId) => post('assumir', { veiculoId }),
   postos: (lat, lng) => post('postos', { lat, lng }),
+  municipios: () => post('municipios'),
   async registrar(a: NovoAbastecimento) {
     const fd = new FormData();
-    const { foto, ...dados } = a;
+    const { foto, fotoPainel, fotoNf, ...dados } = a;
     fd.append('dados', JSON.stringify(dados));
     fd.append('foto', foto, 'bomba.jpg');
+    if (fotoPainel) fd.append('fotoPainel', fotoPainel, 'painel.jpg'); // registros da versão anterior só têm a da bomba
+    if (fotoNf) fd.append('fotoNf', fotoNf, 'nf.jpg');
     if (navigator.onLine === false) throw new Error('offline');
     const r = await fetch('/api/m/registrar', { method: 'POST', body: fd, credentials: 'same-origin', signal: comPrazo(45000) });
-    if (r.status >= 500) throw new Error('servidor');
-    return r.json();
-  },
-  async corrigir(id, km, valor, litros, foto) {
-    const fd = new FormData();
-    fd.append('dados', JSON.stringify({ id, km, valor, litros }));
-    if (foto) fd.append('foto', foto, 'bomba.jpg');
-    const r = await fetch('/api/m/corrigir', { method: 'POST', body: fd, credentials: 'same-origin', signal: comPrazo(45000) });
     if (r.status >= 500) throw new Error('servidor');
     return r.json();
   },

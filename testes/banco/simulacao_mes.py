@@ -10,7 +10,7 @@ recriar()
 cx = psycopg.connect('host=/tmp port=5433 user=postgres dbname=t', autocommit=False)
 testes.cx = cx
 CONF = admin("insert into auth.users (email) values ('carolina@usuarios.arizona.local') returning id")
-admin("insert into comb_conferentes (user_id, nome) values (%s, 'Carolina')", (CONF,))
+admin("insert into comb_conferentes (perfil, user_id, nome) values ('admin', %s, 'Carolina')", (CONF,))
 def conf2(sql, a=()): return q(sql, a, papel='authenticated', uid=CONF, email='carolina@usuarios.arizona.local')
 admin("delete from comb_vinculos_historico; delete from comb_vinculos; delete from comb_precos; delete from comb_postos; delete from comb_veiculos; delete from comb_motoristas")
 

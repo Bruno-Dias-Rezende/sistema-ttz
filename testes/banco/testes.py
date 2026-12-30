@@ -63,6 +63,7 @@ admin("insert into comb_motoristas (nome, cpf, telefone, cnh_validade, ativo) va
 admin("insert into comb_veiculos (placa, modelo, combustivel, tanque_litros, kml_min, kml_max, km_atual) values ('QLE5E67','S10','diesel_s10',76,8,11,120000)")
 CONF = admin("insert into auth.users (email) values ('carolina@usuarios.arizona.local') returning id")
 admin("insert into comb_conferentes (user_id, nome) values (%s, 'Carolina')", (CONF,))
+admin("update comb_conferentes set perfil='admin'")  # nos testes antigos, quem confere também cadastra
 OUTRO = admin("insert into auth.users (email) values ('curioso@usuarios.arizona.local') returning id")  # logado, não conferente
 def conf(sql, args=()): return q(sql, args, papel='authenticated', uid=CONF, email='carolina@usuarios.arizona.local')
 def curioso(sql, args=()): return q(sql, args, papel='authenticated', uid=OUTRO, email='curioso@usuarios.arizona.local')
@@ -127,7 +128,7 @@ print('\n== 4. Registro de abastecimento e alertas')
 # os vínculos de exemplo existem há dias (empurra o histórico 100 h para trás, mantendo a ordem)
 admin("update comb_vinculos_historico set inicio = inicio - interval '100 hours', fim = fim - interval '100 hours'")
 def reg(tok, veic, km, valor, litros, posto=P['centro'], lat=CENTRO[0], lng=CENTRO[1], quando=None, idc=None, informado=None):
-    return svc('comb_registrar', token=tok, veiculo=veic, km=km, valor=valor, litros=litros, posto=posto, posto_informado=informado,
+    return svc('comb_registrar', token=tok, veiculo=veic, km=int(km), valor=valor, litros=litros, posto=posto, posto_informado=informado,
                posto_sugerido_gps=True, lat=lat, lng=lng, precisao=10, foto_path='x.jpg', data_hora=quando, id_cliente=idc)
 # QLB2B34: Pedro, tanque 75, diesel, km_atual 64110, preço ~6,59-6,69
 r = reg(T_PEDRO, V['QLB2B34'], 64600, 400, 60, quando=atras(60)); ok('registro normal sem alerta', r['status'] == 'ok' and r['alertas'] == [], r)
