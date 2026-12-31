@@ -93,6 +93,7 @@ export function AppMotorista({ api }) {
     }
   }, [api, avisar]);
   React.useEffect(() => {
+    window.__appAbriu = true; // desliga o aviso de src/app/m/layout.tsx
     carregar2();
     enviarFila();
     ativarOffline();
