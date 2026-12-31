@@ -571,3 +571,10 @@ select.m-input { appearance: auto; }
   .hist-graf, .hist-det { grid-template-columns: minmax(0, 1fr); } .hist-nums { grid-template-columns: 1fr 1fr; } .hist-nums > div { padding: 10px; } .hist-nums b { font-size: 17px; } .fin-abas button { flex: 1; padding: 8px 10px; font-size: 15px; }
   .hist-linha { grid-template-columns: 1fr 1fr; gap: 8px 12px; } .hist-seta { display: none; } .hist-sis { align-self: start; } .hist-val { order: -1; grid-column: 2; } .hist-sis { order: -2; }
 }
+
+/* fora do tanque: galão ou Castrol 2T */
+.m-fora { display: grid; gap: 10px; } .m-fora.on { border: 2px solid var(--cor-alerta); }
+.m-fora-caixa { display: flex; align-items: center; gap: 12px; min-height: 44px; } .m-fora-caixa input { width: 26px; height: 26px; flex: none; } .m-fora-caixa small { display: block; color: var(--cor-texto-2); font-size: 14px; }
+.c-fora-q.on { background: var(--cor-alerta-clara); border-radius: var(--raio-p); padding: 10px 12px; }
+.c-fora-op { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; } .c-fora-op button { min-height: 44px; padding: 8px 18px; border: 2px solid var(--cor-borda); border-radius: var(--raio-p); background: #fff; font-weight: 700; } .c-fora-op button.ativo { background: var(--cor-primaria); border-color: var(--cor-primaria); color: #fff; } .c-fora-op .c-input { width: auto; }
+.c-avulso { background: var(--cor-alerta-clara); color: #8a5a00; font-weight: 700; font-size: 12.5px; border-radius: 999px; padding: 1px 9px; margin-right: 6px; }

@@ -186,7 +186,11 @@ export function Abastecer({ api, s, quando, onCancelar, onEnviado, onSemSessao, 
   const [confirmarKm, setConfirmarKm] = React.useState(null);
   const horaInicio = React.useRef(new Date().toISOString());
   const idCliente = React.useRef(novoIdCliente());
-  const perguntaArla = !!v.usa_arla;
+  // fora do tanque: 'galao' ou 'castrol'; '' = marcou a caixa e ainda não escolheu; null = abastecimento normal
+  const [avulso, setAvulso] = React.useState(null);
+  const [combGalao, setCombGalao] = React.useState(v.combustivel);
+  const normal = avulso === null;
+  const perguntaArla = normal && !!v.usa_arla;
   const kmN = digN(km),
     valorN = digN(valor),
     litrosN = digN(litros),
@@ -293,19 +297,20 @@ export function Abastecer({ api, s, quando, onCancelar, onEnviado, onSemSessao, 
   const nfOk = nf.trim().length >= 1 && !!fotoNf;
   const arlaOk = !perguntaArla || comArla === 'nao' || (comArla === 'sim' && arlaL > 0 && arlaV > 0);
   const faltam = [
-    !(kmN > 0 && fotoPainel2) && 'KM e foto do painel',
+    avulso === '' && 'escolher Galão ou Castrol 2T',
+    normal && !(kmN > 0 && fotoPainel2) && 'KM e foto do painel',
     !(litrosN > 0) && 'litros',
     !(valorN > 0) && 'valor',
-    !foto && 'foto da bomba',
+    !foto && (avulso === 'castrol' ? 'foto' : 'foto da bomba'),
     !postoOk && (posto ? 'confirmar o posto' : 'posto'),
-    !viagemOk && 'viagem',
-    !nfOk && 'nota fiscal',
+    normal && !viagemOk && 'viagem',
+    normal && !nfOk && 'nota fiscal',
     !arlaOk && (comArla ? 'litros e valor do ARLA' : 'responder se colocou ARLA'),
   ].filter(Boolean);
   const pronto = faltam.length === 0 && !litrosDemais;
   const enviar = async (forcar = false) => {
     if (!pronto) return;
-    if (!forcar && v.km_atual > 0) {
+    if (normal && !forcar && v.km_atual > 0) {
       if (kmN <= v.km_atual)
         return setConfirmarKm(
           `O KM digitado (${numero(kmN, 2)}) é menor ou igual ao último registrado (${numero(v.km_atual, 2)}). Confira o painel.`,
@@ -320,7 +325,9 @@ export function Abastecer({ api, s, quando, onCancelar, onEnviado, onSemSessao, 
     setErro(null);
     const dados = {
       veiculoId: v.id,
-      km: kmN,
+      avulso: avulso || null,
+      combustivel: avulso === 'galao' ? combGalao : null,
+      km: normal ? kmN : null,
       valor: valorN,
       litros: litrosN,
       precoLitro: +precoLitro.toFixed(3),
@@ -334,12 +341,12 @@ export function Abastecer({ api, s, quando, onCancelar, onEnviado, onSemSessao, 
       dataHora: quando ?? horaInicio.current,
       idCliente: idCliente.current,
       foto,
-      fotoPainel: fotoPainel2,
-      fotoNf,
-      nf: nf.trim(),
-      carga,
-      origemId: origem.id,
-      destinoId: destino.id,
+      fotoPainel: normal ? fotoPainel2 : null,
+      fotoNf: normal ? fotoNf : null,
+      nf: normal ? nf.trim() : '',
+      carga: normal ? carga : null,
+      origemId: normal ? origem.id : null,
+      destinoId: normal ? destino.id : null,
       arla:
         perguntaArla && comArla === 'sim'
           ? {
@@ -350,7 +357,8 @@ export function Abastecer({ api, s, quando, onCancelar, onEnviado, onSemSessao, 
     };
     const resumo = {
       placa: v.placa,
-      km: kmN,
+      avulso: avulso || null,
+      km: normal ? kmN : null,
       litros: litrosN,
       valor: valorN,
       posto: posto?.nome ?? outroPosto ?? '',
@@ -393,63 +401,101 @@ export function Abastecer({ api, s, quando, onCancelar, onEnviado, onSemSessao, 
         <span className="m-veic-barra-placa">{placaFmt(v.placa)}</span>{' '}
         <span className="m-veic-barra-comb">{NOME_COMBUSTIVEL[v.combustivel]}</span>
       </div>{' '}
-      <section className="m-card m-passo">
-        {' '}
-        <div className="m-passo-n">1</div>{' '}
-        <label className="m-rotulo" htmlFor="km">
-          KM do painel
-        </label>{' '}
-        <Campo2 id="km" valor={km} onChange={setKm} max={9} un="km" autoFocus />{' '}
-        <p className="m-dica">
-          {
-            'Digite só os números: as duas últimas casas ficam depois da vírgula. Se o painel não mostra decimal, termine com 00. Último registrado: '
-          }{' '}
-          <b>
-            {numero(v.km_atual, 2)}
-            {' km'}
-          </b>
-          {kmRodados > 0 && (
-            <React.Fragment>
-              {' · rodou '}{' '}
-              <b>
-                {numero(kmRodados, 2)}
-                {' km'}
-              </b>
-            </React.Fragment>
-          )}
-        </p>
-        {esqueceu00 ? (
-          <button type="button" className="m-btn m-btn-secundario" onClick={() => setKm(km + '00')}>
-            {'Usar '}
-            {numero(kmSem00, 2)}
-            {' km'}
-          </button>
-        ) : (
-          kmRodados != null && kmRodados <= 0 && <p className="m-erro">KM menor ou igual ao último registro.</p>
-        )}{' '}
-        <CampoFoto
-          titulo="Foto do painel"
-          dica={
-            <React.Fragment>
-              {'Mostrando bem o '} <b>KM</b>
-              {' no painel.'}
-            </React.Fragment>
-          }
-          foto={fotoPainel2}
-          onFoto={setFotoPainel}
-          rotuloBotao="Tirar foto do painel"
-        />
+      <section className={`m-card m-fora ${normal ? '' : 'on'}`}>
+        <label className="m-fora-caixa">
+          <input type="checkbox" checked={!normal} onChange={(e) => setAvulso(e.target.checked ? '' : null)} />
+          <span>
+            <b>Não é para o tanque</b>
+            <small>Marque só se for galão ou óleo Castrol 2T.</small>
+          </span>
+        </label>
+        {!normal && (
+          <Segmento
+            valor={avulso}
+            opcoes={[
+              ['galao', 'Galão'],
+              ['castrol', 'Castrol 2T'],
+            ]}
+            onChange={setAvulso}
+          />
+        )}
+        {avulso === 'galao' && (
+          <React.Fragment>
+            <span className="m-subrotulo">Combustível do galão</span>
+            <Segmento
+              valor={combGalao}
+              opcoes={[
+                ['diesel_s10', 'Diesel S10'],
+                ['gasolina', 'Gasolina'],
+                ['etanol', 'Etanol'],
+              ]}
+              onChange={setCombGalao}
+            />
+          </React.Fragment>
+        )}
+        {!normal && <p className="m-dica">Só litros, valor, foto e posto. Não muda o KM nem a sua média.</p>}
       </section>{' '}
+      {normal && (
+        <section className="m-card m-passo">
+          {' '}
+          <div className="m-passo-n">1</div>{' '}
+          <label className="m-rotulo" htmlFor="km">
+            KM do painel
+          </label>{' '}
+          <Campo2 id="km" valor={km} onChange={setKm} max={9} un="km" autoFocus />{' '}
+          <p className="m-dica">
+            {
+              'Digite só os números: as duas últimas casas ficam depois da vírgula. Se o painel não mostra decimal, termine com 00. Último registrado: '
+            }{' '}
+            <b>
+              {numero(v.km_atual, 2)}
+              {' km'}
+            </b>
+            {kmRodados > 0 && (
+              <React.Fragment>
+                {' · rodou '}{' '}
+                <b>
+                  {numero(kmRodados, 2)}
+                  {' km'}
+                </b>
+              </React.Fragment>
+            )}
+          </p>
+          {esqueceu00 ? (
+            <button type="button" className="m-btn m-btn-secundario" onClick={() => setKm(km + '00')}>
+              {'Usar '}
+              {numero(kmSem00, 2)}
+              {' km'}
+            </button>
+          ) : (
+            kmRodados != null && kmRodados <= 0 && <p className="m-erro">KM menor ou igual ao último registro.</p>
+          )}{' '}
+          <CampoFoto
+            titulo="Foto do painel"
+            dica={
+              <React.Fragment>
+                {'Mostrando bem o '} <b>KM</b>
+                {' no painel.'}
+              </React.Fragment>
+            }
+            foto={fotoPainel2}
+            onFoto={setFotoPainel}
+            rotuloBotao="Tirar foto do painel"
+          />
+        </section>
+      )}{' '}
       <section className="m-card m-passo">
         {' '}
-        <div className="m-passo-n">2</div>{' '}
+        <div className="m-passo-n">{normal ? 2 : 1}</div>{' '}
         <label className="m-rotulo" htmlFor="litros">
-          {'Litros de '}
-          {NOME_COMBUSTIVEL[v.combustivel]}
+          {avulso === 'castrol'
+            ? 'Litros de Castrol 2T'
+            : `Litros de ${NOME_COMBUSTIVEL[avulso === 'galao' ? combGalao : v.combustivel]}`}
         </label>{' '}
         <Campo2 id="litros" valor={litros} onChange={setLitros} max={6} un="L" />{' '}
         <p className="m-dica">
-          {'Como está na bomba. Para 52,61 L, digite '} <b>5261</b>.
+          {avulso === 'castrol' ? 'Para um frasco de meio litro, digite ' : 'Como está na bomba. Para 52,61 L, digite '}{' '}
+          <b>{avulso === 'castrol' ? '50' : '5261'}</b>.
         </p>
         {litrosN > LITROS_MAXIMO && (
           <p className="m-erro">
@@ -461,7 +507,7 @@ export function Abastecer({ api, s, quando, onCancelar, onEnviado, onSemSessao, 
       </section>{' '}
       <section className="m-card m-passo">
         {' '}
-        <div className="m-passo-n">3</div>{' '}
+        <div className="m-passo-n">{normal ? 3 : 2}</div>{' '}
         <label className="m-rotulo" htmlFor="valor">
           Valor total
         </label>{' '}
@@ -473,24 +519,29 @@ export function Abastecer({ api, s, quando, onCancelar, onEnviado, onSemSessao, 
       </section>{' '}
       <section className="m-card m-passo" id="passo-bomba">
         {' '}
-        <div className="m-passo-n">4</div> <span className="m-rotulo">Foto da bomba</span>{' '}
+        <div className="m-passo-n">{normal ? 4 : 3}</div>{' '}
+        <span className="m-rotulo">{avulso === 'castrol' ? 'Foto do produto ou da nota' : 'Foto da bomba'}</span>{' '}
         <CampoFoto
           titulo=""
           dica={
-            <React.Fragment>
-              {'Uma foto mostrando bem os '} <b>litros</b>
-              {' e o '} <b>valor</b>
-              {' no visor da bomba.'}
-            </React.Fragment>
+            avulso === 'castrol' ? (
+              'Uma foto em que dê para ler o valor.'
+            ) : (
+              <React.Fragment>
+                {'Uma foto mostrando bem os '} <b>litros</b>
+                {' e o '} <b>valor</b>
+                {' no visor da bomba.'}
+              </React.Fragment>
+            )
           }
           foto={foto}
           onFoto={setFoto}
-          rotuloBotao="Tirar foto da bomba"
+          rotuloBotao={avulso === 'castrol' ? 'Tirar foto' : 'Tirar foto da bomba'}
         />
       </section>{' '}
       <section className="m-card m-passo">
         {' '}
-        <div className="m-passo-n">5</div> <span className="m-rotulo">Posto</span>
+        <div className="m-passo-n">{normal ? 5 : 4}</div> <span className="m-rotulo">Posto</span>
         {postos2 === null && (
           <p className="m-dica">
             {' '}
@@ -628,79 +679,83 @@ export function Abastecer({ api, s, quando, onCancelar, onEnviado, onSemSessao, 
           />
         )}
       </section>{' '}
-      <section className="m-card m-passo">
-        {' '}
-        <div className="m-passo-n">6</div> <span className="m-rotulo">Viagem</span>{' '}
-        <span className="m-subrotulo">O veículo está</span>{' '}
-        <Segmento
-          valor={carga}
-          opcoes={[
-            ['vazio', 'Vazio'],
-            ['carregado', 'Carregado'],
-          ]}
-          onChange={setCarga}
-        />{' '}
-        <span className="m-subrotulo">Origem</span>{' '}
-        <CampoMunicipio
-          municipios={municipios2}
-          valor={origem}
-          onChange={(m) => {
-            setOrigem(m);
-            if (m && m.id === destinoId) setDestinoId('');
-          }}
-          placeholder="Digite o município de saída"
-        />{' '}
-        <span className="m-subrotulo">Destino</span>{' '}
-        <select className="m-input" aria-label="Destino" value={destinoId} onChange={(e) => setDestinoId(e.target.value)}>
-          {' '}
-          <option value="">Escolha o destino</option>
-          {[
-            ['Mais usados', maisUsados(municipios2)],
-            ['Outros', municipios2.filter((m) => !(m.uso >= 4))],
-          ].map(([t, l]) => (
-            <optgroup label={t} key={t}>
-              {l
-                .filter((m) => m.id !== origem?.id)
-                .map((m) => (
-                  <option value={m.id} key={m.id}>
-                    {m.nome}
-                    {' - '}
-                    {m.uf}
-                  </option>
-                ))}
-            </optgroup>
-          ))}
-        </select>{' '}
-        <p className="m-dica">Só aparecem municípios cadastrados.</p>
-      </section>{' '}
-      <section className="m-card m-passo">
-        {' '}
-        <div className="m-passo-n">7</div>{' '}
-        <label className="m-rotulo" htmlFor="nf">
-          Nota fiscal
-        </label>{' '}
-        <input
-          id="nf"
-          className="m-input m-input-num"
-          inputMode="numeric"
-          placeholder="Número da nota"
-          value={nf}
-          onChange={(e) => setNf(soDigitos(e.target.value, 12))}
-        />{' '}
-        <CampoFoto
-          titulo="Foto da nota fiscal"
-          dica={
-            <React.Fragment>
-              {'A nota inteira, com o '} <b>número</b>
-              {' e o '} <b>valor</b>
-              {' legíveis.'}
-            </React.Fragment>
-          }
-          foto={fotoNf}
-          onFoto={setFotoNf}
-          rotuloBotao="Tirar foto da nota"
-        />
-      </section>
+      {normal && (
+        <React.Fragment>
+          <section className="m-card m-passo">
+            {' '}
+            <div className="m-passo-n">6</div> <span className="m-rotulo">Viagem</span>{' '}
+            <span className="m-subrotulo">O veículo está</span>{' '}
+            <Segmento
+              valor={carga}
+              opcoes={[
+                ['vazio', 'Vazio'],
+                ['carregado', 'Carregado'],
+              ]}
+              onChange={setCarga}
+            />{' '}
+            <span className="m-subrotulo">Origem</span>{' '}
+            <CampoMunicipio
+              municipios={municipios2}
+              valor={origem}
+              onChange={(m) => {
+                setOrigem(m);
+                if (m && m.id === destinoId) setDestinoId('');
+              }}
+              placeholder="Digite o município de saída"
+            />{' '}
+            <span className="m-subrotulo">Destino</span>{' '}
+            <select className="m-input" aria-label="Destino" value={destinoId} onChange={(e) => setDestinoId(e.target.value)}>
+              {' '}
+              <option value="">Escolha o destino</option>
+              {[
+                ['Mais usados', maisUsados(municipios2)],
+                ['Outros', municipios2.filter((m) => !(m.uso >= 4))],
+              ].map(([t, l]) => (
+                <optgroup label={t} key={t}>
+                  {l
+                    .filter((m) => m.id !== origem?.id)
+                    .map((m) => (
+                      <option value={m.id} key={m.id}>
+                        {m.nome}
+                        {' - '}
+                        {m.uf}
+                      </option>
+                    ))}
+                </optgroup>
+              ))}
+            </select>{' '}
+            <p className="m-dica">Só aparecem municípios cadastrados.</p>
+          </section>{' '}
+          <section className="m-card m-passo">
+            {' '}
+            <div className="m-passo-n">7</div>{' '}
+            <label className="m-rotulo" htmlFor="nf">
+              Nota fiscal
+            </label>{' '}
+            <input
+              id="nf"
+              className="m-input m-input-num"
+              inputMode="numeric"
+              placeholder="Número da nota"
+              value={nf}
+              onChange={(e) => setNf(soDigitos(e.target.value, 12))}
+            />{' '}
+            <CampoFoto
+              titulo="Foto da nota fiscal"
+              dica={
+                <React.Fragment>
+                  {'A nota inteira, com o '} <b>número</b>
+                  {' e o '} <b>valor</b>
+                  {' legíveis.'}
+                </React.Fragment>
+              }
+              foto={fotoNf}
+              onFoto={setFotoNf}
+              rotuloBotao="Tirar foto da nota"
+            />
+          </section>
+        </React.Fragment>
+      )}
       {perguntaArla && (
         <section className="m-card m-passo">
           {' '}

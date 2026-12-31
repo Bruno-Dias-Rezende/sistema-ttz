@@ -6,7 +6,7 @@ import { Carregando, Marca } from '@/components/combustivel/comum';
 import { PORTES } from '@/lib/combustivel/consumo';
 import { filaOffline } from '@/lib/combustivel/fila-offline';
 import { agendarEnvioSegundoPlano, ativarOffline, sessaoGuardada } from '@/lib/combustivel/offline';
-import { NOME_COMBUSTIVEL, dataHora, numero, placaFmt, primeiroNome, reais } from '@/lib/combustivel/tipos';
+import { NOME_AVULSO, NOME_COMBUSTIVEL, dataHora, numero, placaFmt, primeiroNome, reais } from '@/lib/combustivel/tipos';
 import { MARCA } from '@/lib/marca';
 
 export const soDigitos = (s, max = 7) => s.replace(/\D/g, '').slice(0, max);
@@ -599,7 +599,17 @@ function Enviado({ offline, resumo, onOk }) {
       </p>{' '}
       <dl className="m-resumo">
         {' '}
-        <dt>Veículo</dt> <dd>{placaFmt(resumo.placa)}</dd> <dt>KM</dt> <dd>{numero(resumo.km, 2)}</dd> <dt>Litros</dt>{' '}
+        <dt>Veículo</dt> <dd>{placaFmt(resumo.placa)}</dd>{' '}
+        {resumo.avulso ? (
+          <React.Fragment>
+            <dt>Fora do tanque</dt> <dd>{NOME_AVULSO[resumo.avulso]}</dd>
+          </React.Fragment>
+        ) : (
+          <React.Fragment>
+            <dt>KM</dt> <dd>{numero(resumo.km, 2)}</dd>
+          </React.Fragment>
+        )}{' '}
+        <dt>Litros</dt>{' '}
         <dd>
           {numero(resumo.litros, 2)}
           {' L'}

@@ -4,6 +4,7 @@ import * as React from 'react';
 import { Campo2, SISTEMA_OP, digN } from '@/components/combustivel/comum';
 import { dataBr } from '@/lib/combustivel/consumo';
 import {
+  NOME_AVULSO,
   ALERTAS,
   LITROS_MAXIMO,
   NOME_CARGA,
@@ -213,6 +214,7 @@ export function Fila({ api }) {
                       {dataHora(a.data_hora)}
                     </span>{' '}
                     <span className="c-item-l3">
+                      {a.avulso && <span className="c-avulso">{NOME_AVULSO[a.avulso]}</span>}
                       {a.status !== 'pendente' ? (
                         <span className={`c-st c-st-${a.status}`}>{NOME_STATUS[a.status]}</span>
                       ) : a.alertas.length ? (
@@ -364,7 +366,9 @@ function Detalhe({ api, a, onFeito, onPlaca }) {
       api.listar('comb_postos').then((l) => setPostosCad(l.sort((x, y) => x.nome.localeCompare(y.nome))));
   }, [api, a]);
   const [gpsOp, setGpsOp] = React.useState('');
-  const [fora, setFora] = React.useState(!!a.fora_consumo);
+  const [avulso, setAvulso] = React.useState(a.avulso ?? null); // '' = marcou a caixa e ainda não escolheu
+  const [combGalao, setCombGalao] = React.useState(a.combustivel);
+  const fora = avulso !== null;
   const [obs, setObs] = React.useState('');
   const [kmAnt, setKmAnt] = React.useState(undefined);
   const [recusar, setRecusar] = React.useState(false);
@@ -398,12 +402,12 @@ function Detalhe({ api, a, onFeito, onPlaca }) {
   const v = (k, orig) => (f[k] !== '' ? digN(f[k]) : orig);
   const L = v('litros', a.litros ?? a.litros_informado),
     V = v('valor', a.valor ?? a.valor_informado),
-    K = v('km', a.km);
+    K = v('km', a.avulso ? null : a.km);
   const AL = v('arlaL', a.arla_litros),
     AV = v('arlaV', a.arla_valor);
   const precoL = L && V ? V / L : null;
   const difPreco = precoL && a.preco_tabela ? ((precoL - a.preco_tabela) / a.preco_tabela) * 100 : null;
-  const kml = L && kmAnt && K > kmAnt ? (K - kmAnt) / L : null;
+  const kml = !fora && L && kmAnt && K > kmAnt ? (K - kmAnt) / L : null;
   const mudancas = Object.values(f).filter((x) => x !== '').length;
   const muda = (k) => (d) =>
     setF((x) => ({
@@ -413,7 +417,9 @@ function Detalhe({ api, a, onFeito, onPlaca }) {
   const executar = async (tipo) => {
     setErro(null);
     if (tipo === 'aprovado') {
-      if (!L || !V || !K || (temArla && (!AL || !AV)))
+      if (avulso === '') return setErro('Escolha Galão ou Castrol 2T.');
+      if (!fora && !K) return setErro('Digite o KM do veículo.');
+      if (!L || !V || (temArla && (!AL || !AV)))
         return setErro('Os campos não podem ficar zerados. Apague para manter o que o motorista digitou.');
       if (L > LITROS_MAXIMO) return setErro(`Acima de ${numero(LITROS_MAXIMO)} litros não é aceito.`);
       if (a.gps_posto && !gpsOp) return setErro('Diga o que aconteceu com o GPS, no quadro amarelo.');
@@ -435,6 +441,8 @@ function Detalhe({ api, a, onFeito, onPlaca }) {
         postoNome,
         gps: gpsOp,
         foraConsumo: fora,
+        avulso: avulso || null,
+        combustivel: avulso === 'galao' ? combGalao : null,
       },
       obs.trim() || null,
     );
@@ -452,11 +460,13 @@ function Detalhe({ api, a, onFeito, onPlaca }) {
             ['bomba', 'Bomba'],
             ['painel', 'Painel (KM)'],
             ['nf', 'Nota fiscal'],
-          ].map(([k, t]) => (
-            <button key={k} className={fotoSel === k ? 'ativo' : ''} onClick={() => setFotoSel(k)}>
-              {t}
-            </button>
-          ))}
+          ]
+            .filter(([k]) => k === 'bomba' || !a.avulso)
+            .map(([k, t]) => (
+              <button key={k} className={fotoSel === k ? 'ativo' : ''} onClick={() => setFotoSel(k)}>
+                {t}
+              </button>
+            ))}
         </div>
         {url ? <img src={url} alt="Foto" onClick={() => setZoom(true)} /> : <div className="c-foto-vazia">Carregando foto…</div>}{' '}
         <span className="c-foto-dica">Toque na foto para ampliar</span>
@@ -529,7 +539,11 @@ function Detalhe({ api, a, onFeito, onPlaca }) {
             {' '}
             <h3>Confira com as fotos</h3>{' '}
             <p className="c-muted">Está certo? Deixe em branco e aprove. Só digite no campo que precisar corrigir.</p>{' '}
-            <h4>{NOME_COMBUSTIVEL[a.combustivel]}</h4>{' '}
+            <h4>
+              {avulso === 'castrol'
+                ? 'Castrol 2T'
+                : `${NOME_COMBUSTIVEL[avulso === 'galao' ? combGalao : a.combustivel]}${avulso === 'galao' ? ' em galão' : ''}`}
+            </h4>{' '}
             <div className="cf-3">
               {' '}
               <CampoConf
@@ -552,16 +566,18 @@ function Detalhe({ api, a, onFeito, onPlaca }) {
                 onChange={muda('valor')}
                 onFocus={() => setFotoSel('bomba')}
               />{' '}
-              <CampoConf
-                id="cf-k"
-                titulo="KM do veículo"
-                un="km"
-                max={9}
-                digitado={a.km}
-                valor={f.km}
-                onChange={muda('km')}
-                onFocus={() => setFotoSel('painel')}
-              />
+              {!fora && (
+                <CampoConf
+                  id="cf-k"
+                  titulo="KM do veículo"
+                  un="km"
+                  max={9}
+                  digitado={a.avulso ? null : a.km}
+                  valor={f.km}
+                  onChange={muda('km')}
+                  onFocus={() => setFotoSel('painel')}
+                />
+              )}
             </div>
             {temArla && (
               <React.Fragment>
@@ -621,7 +637,7 @@ function Detalhe({ api, a, onFeito, onPlaca }) {
               </div>{' '}
               <div>
                 {' '}
-                <dt>KM</dt> <dd>{numero(K, 2)}</dd>
+                <dt>KM</dt> <dd>{a.avulso ? '—' : numero(K, 2)}</dd>
               </div>
               {temArla && (
                 <div>
@@ -649,15 +665,51 @@ function Detalhe({ api, a, onFeito, onPlaca }) {
           </div>
         )}
         {editavel ? (
-          <label className="c-fora">
-            <input type="checkbox" checked={fora} onChange={(e) => setFora(e.target.checked)} />
-            <span>
-              <b>Não entra no consumo</b>
-              <small>Para galão ou combustível que não foi para o tanque deste veículo. Continua no financeiro.</small>
-            </span>
-          </label>
+          <div className={`c-fora-q ${fora ? 'on' : ''}`}>
+            <label className="c-fora">
+              <input type="checkbox" checked={fora} onChange={(e) => setAvulso(e.target.checked ? '' : null)} />
+              <span>
+                <b>Não entra no consumo</b>
+                <small>Galão ou Castrol 2T. Não mexe no KM nem na média; continua no financeiro.</small>
+              </span>
+            </label>
+            {fora && (
+              <div className="c-fora-op" role="group" aria-label="O que é">
+                {Object.entries(NOME_AVULSO).map(([k, t]) => (
+                  <button
+                    key={k}
+                    type="button"
+                    className={avulso === k ? 'ativo' : ''}
+                    aria-pressed={avulso === k}
+                    onClick={() => setAvulso(k)}
+                  >
+                    {t}
+                  </button>
+                ))}
+                {avulso === 'galao' && (
+                  <select
+                    className="c-input"
+                    aria-label="Combustível do galão"
+                    value={combGalao}
+                    onChange={(e) => setCombGalao(e.target.value)}
+                  >
+                    {['diesel_s10', 'gasolina', 'etanol'].map((k) => (
+                      <option key={k} value={k}>
+                        {NOME_COMBUSTIVEL[k]}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </div>
+            )}
+          </div>
         ) : (
-          a.fora_consumo && <p className="c-muted">Fora do consumo: conta só no financeiro.</p>
+          a.fora_consumo && (
+            <p className="c-muted">
+              {a.avulso ? `${NOME_AVULSO[a.avulso]}: ` : ''}
+              {'fora do consumo, conta só no financeiro.'}
+            </p>
+          )
         )}{' '}
         <div className="c-calc">
           {' '}
@@ -674,7 +726,7 @@ function Detalhe({ api, a, onFeito, onPlaca }) {
           <div>
             {' '}
             <span>Consumo</span> <b>{kml ? `${numero(kml, 2)} km/l` : '—'}</b>{' '}
-            <small>{kmAnt ? `KM anterior ${numero(kmAnt)}` : 'sem KM anterior'}</small>
+            <small>{fora ? 'não entra na conta' : kmAnt ? `KM anterior ${numero(kmAnt)}` : 'sem KM anterior'}</small>
           </div>
           {temArla && (
             <div>
@@ -767,22 +819,27 @@ function Detalhe({ api, a, onFeito, onPlaca }) {
               )}
             </dd>
           </div>{' '}
-          <div>
-            {' '}
-            <dt>Viagem</dt>{' '}
-            <dd>
-              {a.origem ?? '—'}
-              {' → '}
-              {a.destino ?? '—'} <small className="c-bloco">{a.carga ? NOME_CARGA[a.carga] : ''}</small>
-            </dd>
-          </div>{' '}
-          <div>
-            {' '}
-            <dt>Nota fiscal</dt>{' '}
-            <dd>
-              {a.nf ?? '—'} <small className="c-bloco">{a.centro_custo ?? ''}</small>
-            </dd>
-          </div>
+          {!a.avulso && (
+            <React.Fragment>
+              {' '}
+              <div>
+                {' '}
+                <dt>Viagem</dt>{' '}
+                <dd>
+                  {a.origem ?? '—'}
+                  {' → '}
+                  {a.destino ?? '—'} <small className="c-bloco">{a.carga ? NOME_CARGA[a.carga] : ''}</small>
+                </dd>
+              </div>{' '}
+              <div>
+                {' '}
+                <dt>Nota fiscal</dt>{' '}
+                <dd>
+                  {a.nf ?? '—'} <small className="c-bloco">{a.centro_custo ?? ''}</small>
+                </dd>
+              </div>
+            </React.Fragment>
+          )}
         </dl>
         {editavel ? (
           <React.Fragment>

@@ -11,6 +11,8 @@ export const NOME_COMBUSTIVEL: Record<Combustivel, string> = {
 
 export type Item = Combustivel | 'arla' | 'outros';
 export const NOME_ITEM: Record<Item, string> = { ...NOME_COMBUSTIVEL, arla: 'ARLA 32', outros: 'Outros (Castrol 2T)' };
+// combustível que não foi para o tanque: fora do consumo e do KM, continua no financeiro
+export const NOME_AVULSO: Record<string, string> = { galao: 'Galão', castrol: 'Castrol 2T' };
 export const LITROS_MAXIMO = 1000;
 export const NOME_CARGA: Record<string, string> = { vazio: 'Vazio', carregado: 'Carregado' };
 export const NOME_SISTEMA: Record<string, string> = { ctf: 'CTF', boleto: 'Boleto', pix: 'PIX', a_vista: 'À vista' };
@@ -167,7 +169,7 @@ export type Abastecimento = {
   historico: unknown[];
   // versão 4
   foto_painel_path: string | null; foto_nf_path: string | null; nf: string | null; carga: string | null; origem: string | null; destino: string | null;
-  arla_litros: number | null; arla_valor: number | null; sistema_abastecimento: string | null; centro_custo: string | null; fora_consumo: boolean;
+  arla_litros: number | null; arla_valor: number | null; sistema_abastecimento: string | null; centro_custo: string | null; fora_consumo: boolean; avulso: 'galao' | 'castrol' | null;
   ajustes: { campo: string; de: number; para: number }[]; precisao_m: number | null; lancado_nome: string | null; conferido_nome: string | null; proprio: boolean;
   gps_posto: { nome: string; cidade: string | null; por: string | null; em: string | null; distancia: number | null } | null; gps_resolvido: string | null;
   nf_iguais: { id: number; placa: string; data_hora: string; valor: number; status: StatusAbastecimento }[];
@@ -227,7 +229,7 @@ export type LinhaPlanilha = {
   litros: number; valor_total: number; valor_litro: number | null; km: number | null; nf: string | null;
   faturamento: string | null; fornecedor: string | null; lancamento_financeiro: string | null; centro_custo: string | null;
   sistema_abastecimento: string | null; carga: string | null; origem: string | null; destino: string | null;
-  status: StatusAbastecimento; fora_consumo: boolean; km_duvida: boolean;
+  status: StatusAbastecimento; fora_consumo: boolean; km_duvida: boolean; avulso: 'galao' | 'castrol' | null;
 };
 
 export type DadosConferencia = {

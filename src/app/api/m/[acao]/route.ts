@@ -2,7 +2,7 @@
 // Toda regra de negócio está nas funções comb_* do banco; aqui só validamos e repassamos.
 import { NextRequest } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase/admin';
-import { comFotos, dataValida, json, limparDados, rpc, todas, tresFotos, uuidValido } from '@/lib/combustivel/servidor';
+import { comFotos, dataValida, json, limparDados, rpc, todas, fotosDe, uuidValido } from '@/lib/combustivel/servidor';
 import { PORTES, calcularTrechos, consumoMotorista, mesAtual, noPeriodo, nomePeriodo, somaMes } from '@/lib/combustivel/consumo';
 import { linhaPlanilha } from '@/lib/combustivel/linha';
 
@@ -99,7 +99,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ acao: stri
         if (!(foto instanceof File)) return json({ status: 'erro', mensagem: 'A foto da bomba é obrigatória.' });
 
         if (!uuidValido(d.veiculoId)) return json({ status: 'erro', mensagem: 'Veículo inválido. Confirme o veículo novamente.' });
-        const fotos = tresFotos(fd);
+        const fotos = fotosDe(fd, limparDados(d).avulso);
         if (fotos) return json(await comFotos(motoristaId, fotos, (p_fotos) => rpc('comb_registrar4', { p_token: token, p_dados: limparDados(d), p_fotos })));
 
         // registro guardado no celular pela versão anterior (só a foto da bomba)

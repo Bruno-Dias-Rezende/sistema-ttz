@@ -18,7 +18,7 @@ import {
   soma,
   vencDe,
 } from '@/lib/combustivel/financeiro';
-import { NOME_CARGA, NOME_ITEM, NOME_SISTEMA, NOME_STATUS, dataHora, numero, placaFmt, reais } from '@/lib/combustivel/tipos';
+import { NOME_AVULSO, NOME_CARGA, NOME_ITEM, NOME_SISTEMA, NOME_STATUS, dataHora, numero, placaFmt, reais } from '@/lib/combustivel/tipos';
 
 function Financeiro({ api, linhas, onVer }) {
   const [aba, setAba] = React.useState('fechar');
@@ -619,7 +619,7 @@ export function Planilha({ api }) {
     ['Porte', (l) => nomePorte(l.porte)],
     [
       'Entra no consumo',
-      (l) => (l.partida ? '' : l.fora_consumo || l.item === 'outros' ? 'Não' : l.item === 'arla' ? 'ARLA à parte' : 'Sim'),
+      (l) => (l.partida ? '' : l.fora_consumo || l.item === 'outros' ? (l.avulso ? `Não (${NOME_AVULSO[l.avulso]})` : 'Não') : l.item === 'arla' ? 'ARLA à parte' : 'Sim'),
     ],
     ['Status', (l) => (l.partida ? (l.tipo === 'ficticio' ? 'Partida (fictício)' : 'Partida (outubro)') : NOME_STATUS[l.status])],
   ];

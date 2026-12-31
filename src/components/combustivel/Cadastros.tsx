@@ -441,7 +441,7 @@ export function Cadastros({ api, alvo }) {
       );
     if (c.tipo === 'select') return c.op?.find((o) => o[0] === v)?.[1] ?? String(v ?? '');
     if (c.tipo === 'posto') return l.posto?.nome ?? '';
-    if (c.k === 'cnh_validade' && !v) return <span className="c-txt-leve">Falta data</span>;
+    if (c.k === 'cnh_validade' && !v) return '—';
     if (c.k === 'cpf' && !v) return <span className="c-txt-leve">Falta CPF</span>;
     if (c.k === 'placa') return placaFmt(String(v));
     if (c.tipo === 'data' && v) return new Date(String(v) + 'T12:00').toLocaleDateString('pt-BR');

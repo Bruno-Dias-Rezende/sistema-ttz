@@ -142,7 +142,7 @@ r = reg(T_PEDRO, V['QLB2B34'], 68200, 400, 60, lat=0.5, lng=-51.0, quando=atras(
 r = reg(T_PEDRO, V['QLB2B34'], 68600, 400, 60, posto=None, informado='Posto Beira Rio', quando=atras(28)); ok('posto fora da lista', 'POSTO_FORA_LISTA' in r['alertas'], r['alertas'])
 r = reg(T_PEDRO, V['QLB2B34'], 69000, 400, 60, lat=None, lng=None, quando=atras(24)); ok('sem GPS', 'SEM_GPS' in r['alertas'], r['alertas'])
 r = reg(T_PEDRO, V['QLB2B34'], 69400, 400, 60, quando=atras(100)); ok('hora do celular > 72 h → DATA_HORA_SUSPEITA', 'DATA_HORA_SUSPEITA' in r['alertas'], r['alertas'])
-r = reg(T_CARLOS, V['QLE5E67'], 120500, 400, 60, quando=atras(20)); ok('CNH vencida (Carlos)', 'CNH_VENCIDA' in r['alertas'], r['alertas'])
+r = reg(T_CARLOS, V['QLE5E67'], 120500, 400, 60, quando=atras(20)); ok('CNH vencida não gera aviso (desligado na 0011)', 'CNH_VENCIDA' not in admin('select alertas from comb_abastecimentos order by id desc limit 1'))
 r = reg(T_JOAO, V['QLB2B34'], 70000, 400, 60); ok('não registra em veículo de outro', r['status'] == 'erro')
 r = reg(T_PEDRO, V['QLB2B34'], 0, 400, 60); ok('KM zero recusado', r['status'] == 'erro')
 idc = str(uuid.uuid4())

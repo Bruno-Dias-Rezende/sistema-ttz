@@ -54,7 +54,13 @@ export const uuidValido = (v: unknown) =>
   typeof v === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v) ? v : null;
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 
-export const tresFotos = (fd: FormData) => {
+// fora do tanque (galão, Castrol 2T): só a foto da bomba
+export const fotosDe = (fd: FormData, avulso: unknown) => {
+  const b = fd.get('foto');
+  return avulso ? (b instanceof File ? { bomba: b } : null) : tresFotos(fd);
+};
+
+const tresFotos = (fd: FormData) => {
   const f = { bomba: fd.get('foto'), painel: fd.get('fotoPainel'), nf: fd.get('fotoNf') };
   return Object.values(f).every((x) => x instanceof File) ? (f as Record<string, File>) : null;
 };
@@ -69,6 +75,7 @@ export function limparDados(d: Record<string, unknown>) {
     gpsReclamado: uuidValido(d.gpsReclamado), dataHora: dataValida(d.dataHora), idCliente: uuidValido(d.idCliente),
     nf: String(d.nf ?? '').slice(0, 60), carga: d.carga === 'vazio' || d.carga === 'carregado' ? d.carga : null,
     origemId: uuidValido(d.origemId), destinoId: uuidValido(d.destinoId),
+    avulso: d.avulso === 'galao' || d.avulso === 'castrol' ? d.avulso : null, combustivel: d.combustivel ? String(d.combustivel).slice(0, 20) : null,
     arla: arla ? { litros: num(arla.litros), valor: num(arla.valor) } : null,
   };
 }

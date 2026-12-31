@@ -2,7 +2,7 @@
 // Quem chama manda o token do login do Supabase; aqui conferimos quem é e o que pode fazer.
 import { NextRequest } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase/admin';
-import { comFotos, json, limparDados, rpc, tresFotos, uuidValido } from '@/lib/combustivel/servidor';
+import { comFotos, json, limparDados, rpc, fotosDe, uuidValido } from '@/lib/combustivel/servidor';
 import { DOMINIO_INTERNO } from '@/lib/combustivel/usuario';
 
 export const runtime = 'nodejs';
@@ -28,10 +28,10 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ acao: stri
       const fd = await req.formData();
       const d = JSON.parse(String(fd.get('dados') ?? '{}'));
       const motorista = uuidValido(d.motoristaId);
-      const fotos = tresFotos(fd);
       const dados = limparDados(d);
+      const fotos = fotosDe(fd, dados.avulso);
       if (!motorista) return json({ status: 'erro', mensagem: 'Escolha o motorista.' });
-      if (!fotos) return json({ status: 'erro', mensagem: 'As três fotos são obrigatórias.' });
+      if (!fotos) return json({ status: 'erro', mensagem: dados.avulso ? 'A foto da bomba é obrigatória.' : 'As três fotos são obrigatórias.' });
       if (!dados.veiculoId) return json({ status: 'erro', mensagem: 'Escolha a placa.' });
       return json(await comFotos(`escritorio/${eu.user_id}`, fotos, (p_fotos) => rpc('comb_lancar', { p_usuario: eu.user_id, p_motorista: motorista, p_dados: dados, p_fotos })));
     }

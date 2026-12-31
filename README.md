@@ -16,11 +16,13 @@ App web para celular (motorista) e tela de conferência (escritório). Next.js n
 - **Localização do posto:** o 1º abastecimento grava sozinho. O conferente só entra se o motorista disser que o GPS errou.
 - **Preço:** o último valor do litro aprovado no posto. **CTF ou Boleto** fica no cadastro do posto.
 - **Consumo:** trecho = KM do abastecimento − KM do anterior da placa. Média = soma dos km ÷ soma dos litros, por veículo ou por motorista (por porte), no mês ou no trimestre. ARLA e o que for marcado "Não entra no consumo" ficam fora. Pendente com alerta de KM só entra depois de conferido. A conta está em `src/lib/combustivel/consumo.ts` e é a mesma nas telas e no celular.
+- **Fora do tanque:** Galão ou Castrol 2T (`avulso`). Só litros, valor, posto e a foto da bomba; não mexe em KM nem em consumo e continua no financeiro.
+- **CNH:** sem aviso de vencimento por enquanto. Para ligar: `update comb_config set avisar_cnh = true;`.
 - **Financeiro:** 1 a 15 vence dia 30; 16 ao fim do mês vence dia 15 do mês seguinte. O fechamento só abre nos 3 dias que terminam no vencimento (venc. 15: dias 13, 14 e 15), pela data do servidor; depois do vencimento exige o motivo. A trava está no banco (`comb_marcar_envio`). Cada ação (fechou, complemento, desfez) fica em `comb_fechamentos` com a cópia dos lançamentos: só leitura, é a base do Histórico de fechamentos.
 - **Conferir CTF:** lê o relatório "Por veículo" do portal e mostra o que falta ou está diferente.
 
 ## Como colocar no ar
-1. **Supabase** (projeto Sistema-Frota_SupaBase) → SQL Editor → cole e rode, na ordem, `supabase/migrations/0001_combustivel.sql`, `0002_litros_motorista.sql`, ... até `0010_historico_fechamentos.sql`.
+1. **Supabase** (projeto Sistema-Frota_SupaBase) → SQL Editor → cole e rode, na ordem, `supabase/migrations/0001_combustivel.sql`, `0002_litros_motorista.sql`, ... até `0011_fora_do_tanque.sql`.
    Para testar com dados fictícios, rode também `supabase/seed_combustivel_exemplo.sql` (só no banco de teste).
 2. **1º Administrativo:** Authentication → Users → Add user → e-mail `nome@usuarios.arizona.local` e senha. Depois, no SQL Editor:
    ```sql

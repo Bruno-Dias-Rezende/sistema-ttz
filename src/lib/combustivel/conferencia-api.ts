@@ -5,6 +5,7 @@ const erroClaro = (e: { message?: string; code?: string } | null) => {
   if (/permission denied/i.test(m)) return new Error('Sem permissão no banco. Rode o bloco 6 (permissões) no SQL Editor do Supabase.');
   if (/Failed to fetch|NetworkError/i.test(m)) return new Error('Sem conexão com o servidor. Verifique a internet.');
   if (/JWT|token/i.test(m)) return new Error('Sua sessão expirou. Clique em Sair e entre de novo.');
+  if (/avulso|avisar_cnh/i.test(m)) return new Error('Falta uma atualização no banco. Rode o bloco 15 no SQL Editor do Supabase.');
   if (/comb_envio_situacao|comb_hoje|comb_envios\.motivo|p_motivo|comb_fechamentos/i.test(m)) return new Error('Falta o fechamento novo no banco. Rode o bloco 14 no SQL Editor do Supabase.');
   if (/comb_v_planilha|comb_centros_custo|comb_municipios|comb_envios|perfil|schema cache|does not exist/i.test(m)) return new Error('O banco ainda não tem a versão 4. Rode o bloco 10 no SQL Editor do Supabase.');
   return new Error(m);
