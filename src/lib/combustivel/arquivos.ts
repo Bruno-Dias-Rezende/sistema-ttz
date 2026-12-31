@@ -27,7 +27,7 @@ export const carregarPdf = () =>
     document.head.appendChild(s);
   }));
 
-export async function pdfConsolidado({ sistema, q, linhas, complemento }) {
+export async function pdfConsolidado({ sistema, q, linhas, complemento, em = null as string | null }) {
   const JsPDF = await carregarPdf();
   const doc = new JsPDF({
     unit: 'mm',
@@ -106,7 +106,7 @@ export async function pdfConsolidado({ sistema, q, linhas, complemento }) {
     .setFontSize(9)
     .setTextColor(110)
     .text(
-      `${plural(linhas.length, 'lançamento aprovado', 'lançamentos aprovados')}. Gerado em ${new Date().toLocaleString('pt-BR').slice(0, 17)} pelo ${MARCA.sistema}.`,
+      `${plural(linhas.length, 'lançamento aprovado', 'lançamentos aprovados')}. Gerado em ${(em ? new Date(em) : new Date()).toLocaleString('pt-BR').slice(0, 17)} pelo ${MARCA.sistema}.`,
       x,
       y + 8,
     );

@@ -250,7 +250,9 @@ export interface ConferenciaApi {
   envios(): Promise<Envios>;
   situacaoEnvio(venc: string): Promise<SituacaoEnvio>;
   marcarEnviado(sistema: string, venc: string, ids: string[], motivo: string | null): Promise<Envios>;
-  desfazerEnvio(sistema: string, venc: string): Promise<Envios>;
+  desfazerEnvio(sistema: string, venc: string, motivo: string): Promise<Envios>;
+  historico(): Promise<Fechamento[]>;
+  linhasFechamento(ids: number[]): Promise<Record<string, unknown>[]>;
   dadosLancar(): Promise<{ motoristas: { id: string; nome: string; veiculo_id: string | null }[]; veiculos: Record<string, unknown>[] }>;
   postos(): Promise<Resp<{ postos: PostoProximo[] }>>;
   municipios(): Promise<Resp<{ municipios: Municipio[] }>>;
@@ -316,4 +318,9 @@ export const distancia = (m: number | null) =>
 
 // fechamentos enviados ao financeiro, por "sistema|vencimento"
 export type Envios = Record<string, { em: string; ids: string[]; por: string | null; motivo: string | null }>;
+// histórico: uma linha por ação, nunca alterada
+export interface Fechamento {
+  id: number; em: string; por: string | null; acao: 'fechou' | 'complemento' | 'desfez'; sistema: 'ctf' | 'boleto';
+  venc: string; ini: string; fim: string; qtd: number; valor: number; ids: string[]; centros: [string, number][]; motivo: string | null;
+}
 export interface SituacaoEnvio { hoje: string; libera: string; dias: number; situacao: 'cedo' | 'liberado' | 'atrasado' }

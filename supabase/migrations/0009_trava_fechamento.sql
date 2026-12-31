@@ -1,4 +1,4 @@
--- 0009 (bloco 13): trava do fechamento para o financeiro (31/12/2026)
+-- 0009 (bloco 14): trava do fechamento para o financeiro (31/12/2026)
 -- * O fechamento só pode ser gerado nos 3 dias que terminam no vencimento (venc. 15: dias 13, 14 e 15).
 -- * Antes disso: bloqueado. Depois do vencimento: só com o motivo do atraso, que fica gravado.
 -- * O banco confere se os lançamentos são mesmo daquele sistema e daquele período, e se estão aprovados.

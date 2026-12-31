@@ -542,3 +542,32 @@ select.m-input { appearance: auto; }
 .fech .c-erro { margin-top: 10px; }
 .fech-botoes { display: flex; gap: 10px; margin-top: 16px; } .fech-botoes .c-btn { min-height: 48px; } .fech-botoes .c-btn-primario { flex: 1; font-size: 17px; }
 .fech-falta { display: block; text-align: right; margin-top: 6px; }
+
+/* histórico de fechamentos */
+.fin-abas { display: flex; gap: 6px; margin-bottom: 10px; flex-wrap: wrap; }
+.fin-abas button { min-height: 44px; padding: 8px 18px; border: 0; border-radius: 999px; background: transparent; font-weight: 700; font-size: 16px; color: var(--cor-texto-2); }
+.fin-abas button.ativo { background: var(--cor-primaria); color: #fff; } .fin-abas button:not(.ativo):hover { background: #e6eaf1; }
+.fin-abas button:focus-visible, .hist-linha:focus-visible, .pn-cols button:focus-visible { outline: 3px solid var(--cor-primaria); outline-offset: 2px; }
+.fin-antigos { align-self: flex-start; padding: 8px 0; } .fin-conf label { font-weight: 700; }
+.hist h3 { margin: 0 0 8px; font-size: 17px; } .hist h4 { margin: 0 0 6px; font-size: 15px; } .hist .c-filtros { margin: 0; }
+.hist-nums { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; }
+.hist-nums > div { background: var(--cor-fundo); border-radius: var(--raio-p); padding: 12px 14px; display: grid; gap: 2px; }
+.hist-nums span, .hist-nums small { font-size: 13px; color: var(--cor-texto-2); } .hist-nums b { font-size: 22px; font-variant-numeric: tabular-nums; }
+.hist-nums .hist-falta { background: var(--cor-erro-clara); } .hist-falta b { color: var(--cor-erro); }
+.hist-graf { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 28px; } .hist-graf > div { min-width: 0; }
+.hist .pn-cols { min-height: 165px; overflow-x: auto; } .hist .pn-cols button { min-width: 84px; max-width: 130px; cursor: pointer; } .hist .pn-cols b { font-size: 12.5px; white-space: nowrap; }
+.hist-cc { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; } .hist-cc li { display: grid; grid-template-columns: 1fr auto 52px; gap: 4px 10px; font-size: 14.5px; } .hist-cc b, .hist-cc small { font-variant-numeric: tabular-nums; text-align: right; } .hist-cc small { color: var(--cor-texto-2); font-size: 13px; }
+.hist-cc li > i { grid-column: 1 / -1; background: var(--cor-fundo); border-radius: 4px; } .hist-cc i i { display: block; height: 8px; border-radius: 4px; background: var(--cor-primaria); }
+.hist-mes { display: grid; gap: 8px; } .hist-mes h3 { display: flex; justify-content: space-between; margin: 8px 0 0; padding-bottom: 6px; border-bottom: 2px solid var(--cor-borda); font-variant-numeric: tabular-nums; }
+.hist-lote { border: 1px solid var(--cor-borda); border-radius: var(--raio-p); } .hist-lote.on { border-color: var(--cor-primaria); }
+.hist-linha { width: 100%; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; border-radius: var(--raio-p); display: grid; grid-template-columns: 76px 1fr 1fr 1.7fr 1.2fr 20px; gap: 12px; align-items: center; padding: 11px 14px; } .hist-linha:hover { background: var(--cor-primaria-clara); }
+.hist-linha small { display: block; font-size: 12.5px; color: var(--cor-texto-2); } .hist-linha small.pn-ruim { color: var(--cor-erro); font-weight: 700; } .hist-sis { font-weight: 700; color: var(--cor-primaria); }
+.hist-val { text-align: right; font-variant-numeric: tabular-nums; } .hist-val b { font-size: 17px; } .hist-seta { color: var(--cor-texto-2); font-size: 12px; }
+.hist-det { padding: 6px 14px 16px; display: grid; grid-template-columns: 1fr 1fr; gap: 14px 28px; } .hist-det .fin-trava, .hist-acoes { grid-column: 1 / -1; margin: 0; } .hist-det .fech-dados { margin: 0; }
+.hist-ev { list-style: none; margin: 0; padding: 0 0 0 16px; border-left: 2px solid var(--cor-borda); display: grid; gap: 14px; } .hist-ev li { display: grid; gap: 2px; justify-items: start; position: relative; } .hist-ev small { font-size: 13.5px; color: var(--cor-texto-2); overflow-wrap: anywhere; } .hist-ev .c-link { padding: 4px 0; }
+.hist-ev li::before { content: ''; position: absolute; left: -22px; top: 6px; width: 10px; height: 10px; border-radius: 50%; background: var(--cor-ok); } .hist-ev .ev-complemento::before { background: var(--cor-primaria); } .hist-ev .ev-desfez::before { background: var(--cor-erro); } .ev-desfez b { color: var(--cor-erro); }
+.hist-acoes { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; } .hist-acoes .c-btn { min-height: 44px; }
+@media (max-width: 760px) {
+  .hist-graf, .hist-det { grid-template-columns: minmax(0, 1fr); } .hist-nums { grid-template-columns: 1fr 1fr; } .hist-nums > div { padding: 10px; } .hist-nums b { font-size: 17px; } .fin-abas button { flex: 1; padding: 8px 10px; font-size: 15px; }
+  .hist-linha { grid-template-columns: 1fr 1fr; gap: 8px 12px; } .hist-seta { display: none; } .hist-sis { align-self: start; } .hist-val { order: -1; grid-column: 2; } .hist-sis { order: -2; }
+}

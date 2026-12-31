@@ -5,14 +5,14 @@ const erroClaro = (e: { message?: string; code?: string } | null) => {
   if (/permission denied/i.test(m)) return new Error('Sem permissão no banco. Rode o bloco 6 (permissões) no SQL Editor do Supabase.');
   if (/Failed to fetch|NetworkError/i.test(m)) return new Error('Sem conexão com o servidor. Verifique a internet.');
   if (/JWT|token/i.test(m)) return new Error('Sua sessão expirou. Clique em Sair e entre de novo.');
-  if (/comb_envio_situacao|comb_hoje|comb_envios\.motivo|p_motivo/i.test(m)) return new Error('Falta a trava do fechamento no banco. Rode o bloco 13 no SQL Editor do Supabase.');
+  if (/comb_envio_situacao|comb_hoje|comb_envios\.motivo|p_motivo|comb_fechamentos/i.test(m)) return new Error('Falta o fechamento novo no banco. Rode o bloco 14 no SQL Editor do Supabase.');
   if (/comb_v_planilha|comb_centros_custo|comb_municipios|comb_envios|perfil|schema cache|does not exist/i.test(m)) return new Error('O banco ainda não tem a versão 4. Rode o bloco 10 no SQL Editor do Supabase.');
   return new Error(m);
 };
 // Conferência: usa o login do Supabase Auth + RLS (só quem está em comb_conferentes enxerga os dados).
 import { supabaseBrowser } from '@/lib/supabase/browser';
 import { linhaPlanilha } from './linha';
-import type { Abastecimento, ConferenciaApi, Evento, HistVinculo, LinhaPlanilha, MotoristaVinculo, Municipio, PostoProximo, QuemDirigia, Resp, SituacaoEnvio, TabelaCadastro, VinculoLinha } from './tipos';
+import type { Abastecimento, ConferenciaApi, Evento, Fechamento, HistVinculo, LinhaPlanilha, MotoristaVinculo, Municipio, PostoProximo, QuemDirigia, Resp, SituacaoEnvio, TabelaCadastro, VinculoLinha } from './tipos';
 import { DOMINIO_INTERNO } from './usuario';
 
 // a API do Supabase devolve no máximo 1.000 linhas por vez: busca todas as páginas
@@ -136,10 +136,16 @@ export const conferenciaApi: ConferenciaApi = {
     if (error) throw erroClaro(error);
     return envios();
   },
-  async desfazerEnvio(sistema, venc) {
-    const { error } = await supabaseBrowser().rpc('comb_desfazer_envio', { p_sistema: sistema, p_venc: venc });
+  async desfazerEnvio(sistema, venc, motivo) {
+    const { error } = await supabaseBrowser().rpc('comb_desfazer_envio', { p_sistema: sistema, p_venc: venc, p_motivo: motivo });
     if (error) throw erroClaro(error);
     return envios();
+  },
+  historico: () => todas<Fechamento>((de, ate) => supabaseBrowser().from('comb_fechamentos').select('id, em, por, acao, sistema, venc, ini, fim, qtd, valor, ids, centros, motivo').order('id').range(de, ate)),
+  async linhasFechamento(ids) {
+    const { data, error } = await supabaseBrowser().from('comb_fechamentos').select('linhas').in('id', ids).order('id');
+    if (error) throw erroClaro(error);
+    return (data ?? []).flatMap((x) => x.linhas as Record<string, unknown>[]);
   },
 
   async dadosLancar() {

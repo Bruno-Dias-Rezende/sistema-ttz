@@ -2,6 +2,7 @@
 'use client';
 import * as React from 'react';
 import { Fechamento } from '@/components/combustivel/Fechamento';
+import { Historico, pdfGuardado } from '@/components/combustivel/Historico';
 import { SISTEMA_OP, useLinhas } from '@/components/combustivel/comum';
 import { carregarPdf, pdfConsolidado, salvarArquivo } from '@/lib/combustivel/arquivos';
 import { competencia, dataBr, mediasMensais, mesDe, nomeMes, nomePorte } from '@/lib/combustivel/consumo';
@@ -19,16 +20,60 @@ import {
 } from '@/lib/combustivel/financeiro';
 import { NOME_CARGA, NOME_ITEM, NOME_SISTEMA, NOME_STATUS, dataHora, numero, placaFmt, reais } from '@/lib/combustivel/tipos';
 
-function Consolidado({ api, linhas, onVer }) {
-  const [sistema, setSistema] = React.useState('ctf');
+function Financeiro({ api, linhas, onVer }) {
+  const [aba, setAba] = React.useState('fechar');
+  const [ir, setIr] = React.useState(null);
+  return (
+    <div>
+      <div className="fin-abas" role="group" aria-label="Fechamentos">
+        {[
+          ['fechar', 'Fechar período'],
+          ['historico', 'Histórico de fechamentos'],
+        ].map(([k, t]) => (
+          <button
+            key={k}
+            className={aba === k ? 'ativo' : ''}
+            aria-pressed={aba === k}
+            onClick={() => {
+              setIr(null);
+              setAba(k);
+            }}
+          >
+            {t}
+          </button>
+        ))}
+      </div>
+      {aba === 'fechar' ? (
+        <Consolidado api={api} linhas={linhas} onVer={onVer} ir={ir} onHistorico={() => setAba('historico')} />
+      ) : (
+        <Historico
+          api={api}
+          linhas={linhas}
+          onVer={onVer}
+          onFechar={(sistema, venc) => {
+            setIr({ sistema, venc });
+            setAba('fechar');
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+function Consolidado({ api, linhas, onVer, ir, onHistorico }) {
+  const [sistema, setSistema] = React.useState(ir?.sistema ?? 'ctf');
   const [envios, setEnvios] = React.useState(null);
-  const [vencSel, setVencSel] = React.useState(null);
+  const [vencSel, setVencSel] = React.useState(ir?.venc ?? null);
+  const [motivo, setMotivo] = React.useState('');
   const [fat, setFat] = React.useState('');
   const [gerando, setGerando] = React.useState(false);
   const [confirmar, setConfirmar] = React.useState(null);
   const [aviso, setAviso] = React.useState(null);
   React.useEffect(() => {
-    api.envios().then(setEnvios);
+    api
+      .envios()
+      .then(setEnvios)
+      .catch((e) => setAviso(['erro', e?.message ?? 'Não foi possível abrir os fechamentos.']));
     carregarPdf().catch(() => {});
   }, [api]);
   const lotes = React.useMemo(() => {
@@ -62,11 +107,18 @@ function Consolidado({ api, linhas, onVer }) {
         };
       });
   }, [linhas, sistema, envios]);
-  if (!envios) return null;
+  if (!envios)
+    return (
+      <section className="fin">
+        <p className={aviso ? 'c-erro' : 'c-muted'}>{aviso ? aviso[1] : 'Carregando…'}</p>
+      </section>
+    );
   const hoje = hojeLocal();
   const devem = lotes.filter((x) => x.estado !== 'enviado' && x.estado !== 'vazio');
   const sel =
     lotes.find((x) => x.q.venc === vencSel) ?? devem.find((x) => x.q.venc >= hoje && !x.aberto) ?? devem[0] ?? lotes.at(-1);
+  // enviados há mais de 45 dias ficam só no histórico
+  const naTela = lotes.filter((x) => x.estado !== 'enviado' || x === sel || diasAte(x.q.venc) >= -45);
   const faturamentos = sel ? [...new Set(sel.ok.map((l) => l.faturamento).filter(Boolean))].sort() : [];
   const visiveis = sel ? sel.ok.filter((l) => !fat || l.faturamento === fat) : [];
   // amarelo = esperar; azul = hora de fechar; vermelho = atrasado; verde = enviado; cinza = nada aprovado
@@ -108,7 +160,10 @@ function Consolidado({ api, linhas, onVer }) {
     setAviso(null);
     setGerando(true);
     try {
-      await salvarArquivo(nomePdf(false), await montarPdf(sel.ok, false));
+      let ult = [];
+      for (const e of await api.historico())
+        if (e.sistema === sistema && e.venc === sel.q.venc) ult = e.acao === 'desfez' ? [] : [...ult, e];
+      await pdfGuardado(api, ult);
     } catch (e) {
       setAviso(['erro', e?.message ?? 'Não foi possível gerar o PDF.']);
     } finally {
@@ -205,7 +260,7 @@ function Consolidado({ api, linhas, onVer }) {
         </div>
       </div>{' '}
       <div className="fin-lotes">
-        {lotes.map((x) => (
+        {naTela.map((x) => (
           <button
             key={x.q.venc}
             className={`lote lote-${cor(x)} ${sel === x ? 'lote-sel' : ''}`}
@@ -243,6 +298,13 @@ function Consolidado({ api, linhas, onVer }) {
           </button>
         ))}
       </div>
+      {naTela.length < lotes.length && (
+        <button className="c-link fin-antigos" onClick={onHistorico}>
+          {'Ver mais '}
+          {plural(lotes.length - naTela.length, 'fechamento antigo', 'fechamentos antigos')}
+          {' no histórico'}
+        </button>
+      )}
       {!lotes.length && (
         <p className="c-muted">
           {'Nenhum abastecimento em '}
@@ -351,7 +413,19 @@ function Consolidado({ api, linhas, onVer }) {
             {confirmar?.tipo === 'desfazer' ? (
               <div className="fin-conf">
                 {' '}
-                <p>Voltar este consolidado para “A enviar”?</p>{' '}
+                <p>
+                  <b>Desfazer o envio de {reais(sel.total)}?</b> Ele volta a ficar em aberto. O histórico guarda que foi desfeito,
+                  com o seu nome e o motivo.
+                </p>
+                <label htmlFor="desf-m">Motivo</label>
+                <textarea
+                  id="desf-m"
+                  className="c-input"
+                  rows={2}
+                  maxLength={300}
+                  value={motivo}
+                  onChange={(e) => setMotivo(e.target.value)}
+                />
                 <div>
                   {' '}
                   <button className="c-btn" onClick={() => setConfirmar(null)}>
@@ -359,11 +433,19 @@ function Consolidado({ api, linhas, onVer }) {
                   </button>{' '}
                   <button
                     className="c-btn c-btn-perigo"
+                    disabled={gerando || motivo.trim().length < 5}
                     onClick={async () => {
                       setVencSel(sel.q.venc);
-                      setEnvios(await api.desfazerEnvio(sistema, sel.q.venc));
-                      setConfirmar(null);
-                      setAviso(null);
+                      setGerando(true);
+                      try {
+                        setEnvios(await api.desfazerEnvio(sistema, sel.q.venc, motivo.trim()));
+                        setConfirmar(null);
+                        setAviso(null);
+                      } catch (e) {
+                        setAviso(['erro', e?.message ?? 'Não foi possível desfazer.']);
+                      } finally {
+                        setGerando(false);
+                      }
                     }}
                   >
                     Desfazer envio
@@ -398,11 +480,11 @@ function Consolidado({ api, linhas, onVer }) {
                 {sel.e && (
                   <button
                     className="c-link"
-                    onClick={() =>
-                      setConfirmar({
-                        tipo: 'desfazer',
-                      })
-                    }
+                    onClick={() => {
+                      setMotivo('');
+                      setAviso(null);
+                      setConfirmar({ tipo: 'desfazer' });
+                    }}
                   >
                     Desfazer envio
                   </button>
@@ -596,7 +678,7 @@ export function Planilha({ api }) {
   return (
     <div className="c-pagina c-pagina-larga">
       {' '}
-      <Consolidado
+      <Financeiro
         api={api}
         linhas={ls}
         onVer={(sistema, venc) => {
