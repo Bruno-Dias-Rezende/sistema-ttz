@@ -160,9 +160,12 @@ export function Abastecer({ api, s, quando, onCancelar, onEnviado, onSemSessao, 
   const [indicado, setIndicado] = React.useState(null);
   const [buscaPosto, setBuscaPosto] = React.useState('');
   const [todosPostos, setTodosPostos] = React.useState(false);
-  const achados = (postos2 ?? []).filter(
-    (p) => !buscaPosto.trim() || semAcento(`${p.nome} ${p.cidade ?? ''}`).includes(semAcento(buscaPosto.trim())),
-  );
+  // cada palavra digitada pode estar em qualquer lugar do nome ou da cidade, com ou sem espaço
+  const palavras = semAcento(buscaPosto).split(/\s+/).filter(Boolean);
+  const achados = (postos2 ?? []).filter((p) => {
+    const t = semAcento(`${p.nome} ${p.cidade ?? ''}`);
+    return palavras.every((x) => t.includes(x));
+  });
   const cortar = !buscaPosto.trim() && !todosPostos && achados.length > 8;
   const [escolherPosto, setEscolherPosto] = React.useState(false);
   const [postosOfflineAtivo, setPostosOffline] = React.useState(false);
