@@ -69,8 +69,10 @@ function Consolidado({ api, linhas, onVer }) {
     lotes.find((x) => x.q.venc === vencSel) ?? devem.find((x) => x.q.venc >= hoje && !x.aberto) ?? devem[0] ?? lotes.at(-1);
   const faturamentos = sel ? [...new Set(sel.ok.map((l) => l.faturamento).filter(Boolean))].sort() : [];
   const visiveis = sel ? sel.ok.filter((l) => !fat || l.faturamento === fat) : [];
-  // amarelo = ainda não pode fechar; vermelho = pode (ou já devia); verde = enviado
+  // amarelo = esperar; azul = hora de fechar; vermelho = atrasado; verde = enviado; cinza = nada aprovado
   const espera = (x) => (x.estado === 'enviar' || x.estado === 'complemento') && hoje < liberaEm(x.q.venc);
+  const cor = (x) =>
+    x.estado === 'enviado' || x.estado === 'vazio' ? x.estado : espera(x) ? 'espera' : hoje > x.q.venc ? 'atrasado' : 'pronto';
   const etiqueta = (x) =>
     x.estado === 'enviado'
       ? '✓ Enviado ao financeiro'
@@ -79,7 +81,9 @@ function Consolidado({ api, linhas, onVer }) {
         : espera(x)
           ? '🔒 Ainda não pode fechar'
           : x.estado === 'complemento'
-            ? 'Falta complemento'
+            ? hoje > x.q.venc
+              ? 'Atrasado: falta complemento'
+              : 'Falta complemento'
             : hoje > x.q.venc
               ? 'Atrasado: falta enviar'
               : 'Pode fechar agora';
@@ -204,7 +208,7 @@ function Consolidado({ api, linhas, onVer }) {
         {lotes.map((x) => (
           <button
             key={x.q.venc}
-            className={`lote lote-${espera(x) ? 'espera' : x.estado} ${sel === x ? 'lote-sel' : ''}`}
+            className={`lote lote-${cor(x)} ${sel === x ? 'lote-sel' : ''}`}
             aria-pressed={sel === x}
             onClick={() => {
               setVencSel(x.q.venc);
@@ -338,7 +342,7 @@ function Consolidado({ api, linhas, onVer }) {
                   {dataBr(sel.q.venc).slice(0, 5)}, nos 3 dias até o vencimento.
                 </p>
               ) : hoje > sel.q.venc ? (
-                <p className="fin-trava">
+                <p className="fin-trava fin-trava-atraso">
                   <b>Fechamento atrasado.</b> O vencimento já passou: para fechar, será preciso escrever o motivo.
                 </p>
               ) : (
