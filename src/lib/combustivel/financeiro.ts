@@ -44,6 +44,16 @@ export const hojeLocal = () => {
 
 export const diasAte = (d) => Math.round((Date.parse(d + 'T12:00:00Z') - Date.parse(hojeLocal() + 'T12:00:00Z')) / 864e5);
 
+// O fechamento só abre nos 3 dias que terminam no vencimento (venc. 15: dias 13, 14 e 15).
+// Aqui é só para a tela; quem trava de verdade é o banco (comb_marcar_envio, migração 0009).
+export const DIAS_ANTES = 2;
+
+export const liberaEm = (venc) => {
+  const d = new Date(venc + 'T12:00:00Z');
+  d.setUTCDate(d.getUTCDate() - DIAS_ANTES);
+  return d.toISOString().slice(0, 10);
+};
+
 export const soma = (ls) => Math.round(ls.reduce((s, l) => s + Math.round(l.valor_total * 100), 0)) / 100;
 
 export const plural = (n, um, varios) => `${numero(n)} ${n === 1 ? um : varios}`;

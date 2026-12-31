@@ -247,9 +247,10 @@ export interface ConferenciaApi {
   conferir(id: number, acao: 'aprovado' | 'recusado', dados: DadosConferencia, obs: string | null): Promise<Resp<{ preco_litro?: number; kml?: number }>>;
   planilha(): Promise<LinhaPlanilha[]>;
   precosRegistrados(): Promise<Record<string, unknown>[]>;
-  envios(): Promise<Record<string, { em: string; ids: string[] }>>;
-  marcarEnviado(sistema: string, venc: string, ids: string[]): Promise<Record<string, { em: string; ids: string[] }>>;
-  desfazerEnvio(sistema: string, venc: string): Promise<Record<string, { em: string; ids: string[] }>>;
+  envios(): Promise<Envios>;
+  situacaoEnvio(venc: string): Promise<SituacaoEnvio>;
+  marcarEnviado(sistema: string, venc: string, ids: string[], motivo: string | null): Promise<Envios>;
+  desfazerEnvio(sistema: string, venc: string): Promise<Envios>;
   dadosLancar(): Promise<{ motoristas: { id: string; nome: string; veiculo_id: string | null }[]; veiculos: Record<string, unknown>[] }>;
   postos(): Promise<Resp<{ postos: PostoProximo[] }>>;
   municipios(): Promise<Resp<{ municipios: Municipio[] }>>;
@@ -312,3 +313,7 @@ export const primeiroNome = (n: string) => n.split(' ')[0];
 
 export const distancia = (m: number | null) =>
   m == null ? '' : m < 1000 ? `${m} m` : `${(m / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} km`;
+
+// fechamentos enviados ao financeiro, por "sistema|vencimento"
+export type Envios = Record<string, { em: string; ids: string[]; por: string | null; motivo: string | null }>;
+export interface SituacaoEnvio { hoje: string; libera: string; dias: number; situacao: 'cedo' | 'liberado' | 'atrasado' }

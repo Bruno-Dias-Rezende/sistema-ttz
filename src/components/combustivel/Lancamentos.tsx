@@ -1,6 +1,7 @@
 // @ts-nocheck
 'use client';
 import * as React from 'react';
+import { Fechamento } from '@/components/combustivel/Fechamento';
 import { SISTEMA_OP, useLinhas } from '@/components/combustivel/comum';
 import { carregarPdf, pdfConsolidado, salvarArquivo } from '@/lib/combustivel/arquivos';
 import { competencia, dataBr, mediasMensais, mesDe, nomeMes, nomePorte } from '@/lib/combustivel/consumo';
@@ -9,6 +10,7 @@ import {
   ITENS,
   diasAte,
   hojeLocal,
+  liberaEm,
   plural,
   porCentro,
   quinzena,
@@ -67,6 +69,7 @@ function Consolidado({ api, linhas, onVer }) {
     lotes.find((x) => x.q.venc === vencSel) ?? devem.find((x) => x.q.venc >= hoje && !x.aberto) ?? devem[0] ?? lotes.at(-1);
   const faturamentos = sel ? [...new Set(sel.ok.map((l) => l.faturamento).filter(Boolean))].sort() : [];
   const visiveis = sel ? sel.ok.filter((l) => !fat || l.faturamento === fat) : [];
+  const cedo = !!sel && hoje < liberaEm(sel.q.venc);
   const trocar = (s) => {
     setSistema(s);
     setVencSel(null);
@@ -74,64 +77,92 @@ function Consolidado({ api, linhas, onVer }) {
     setConfirmar(null);
     setAviso(null);
   };
-  const gerar = async (reemitir) => {
-    setConfirmar(null);
+  const montarPdf = (ls, complemento) =>
+    pdfConsolidado({
+      sistema,
+      q: sel.q,
+      linhas: ls,
+      complemento,
+    });
+  const nomePdf = (complemento) =>
+    `Consolidado ${NOME_SISTEMA[sistema]} vencimento ${dataBr(sel.q.venc).replace(/\//g, '-')}${complemento ? ' complemento' : ''}.pdf`;
+  const baixarDeNovo = async () => {
     setAviso(null);
     setGerando(true);
-    setVencSel(sel.q.venc);
-    const complemento = !reemitir && sel.estado === 'complemento';
-    const ls = reemitir ? sel.ok : sel.falta;
     try {
-      const pdf = await pdfConsolidado({
-        sistema,
-        q: sel.q,
-        linhas: ls,
-        complemento,
-      });
-      await salvarArquivo(
-        `Consolidado ${NOME_SISTEMA[sistema]} vencimento ${dataBr(sel.q.venc).replace(/\//g, '-')}${complemento ? ' complemento' : ''}.pdf`,
-        pdf,
-      );
-      if (!reemitir) {
-        setEnvios(
-          await api.marcarEnviado(
-            sistema,
-            sel.q.venc,
-            ls.map((l) => l.id),
-          ),
-        );
-        setAviso([
-          'ok',
-          `PDF gerado. ${NOME_SISTEMA[sistema]} com vencimento ${dataBr(sel.q.venc)} marcado como enviado ao financeiro.`,
-        ]);
-      }
+      await salvarArquivo(nomePdf(false), await montarPdf(sel.ok, false));
     } catch (e) {
-      setAviso([
-        'erro',
-        e?.code === 'declined'
-          ? 'O PDF não foi salvo, então o consolidado continua como a enviar.'
-          : e?.code
-            ? 'Não foi possível salvar o PDF aqui. Tente de novo pelo computador.'
-            : (e?.message ?? 'Não foi possível gerar o PDF.'),
-      ]);
+      setAviso(['erro', e?.message ?? 'Não foi possível gerar o PDF.']);
     } finally {
       setGerando(false);
     }
   };
-  const pedir = () => {
-    const m = [];
-    if (sel.aberto)
-      m.push(`O período ainda está aberto até ${dataBr(sel.q.fim)}. O que for aprovado depois sai em um complemento.`);
-    if (sel.pend.length)
-      m.push(
-        `${plural(sel.pend.length, 'lançamento aguarda', 'lançamentos aguardam')} conferência e não ${sel.pend.length === 1 ? 'entra' : 'entram'} neste PDF.`,
+  // 1º clique: o banco diz se a data permite; só então abre a confirmação
+  const pedir = async () => {
+    setAviso(null);
+    setGerando(true);
+    setVencSel(sel.q.venc);
+    try {
+      const s = await api.situacaoEnvio(sel.q.venc);
+      if (s.situacao === 'cedo') {
+        setAviso([
+          'erro',
+          `Fechamento bloqueado: o vencimento ${dataBr(sel.q.venc)} só pode ser fechado a partir de ${dataBr(s.libera)}. Hoje é ${dataBr(s.hoje)}.`,
+        ]);
+        return;
+      }
+      setConfirmar({
+        tipo: 'gerar',
+        ls: sel.falta,
+        d: {
+          sistema,
+          q: sel.q,
+          complemento: sel.estado === 'complemento',
+          total: soma(sel.falta),
+          qtd: sel.falta.length,
+          centros: porCentro(sel.falta),
+          pendentes: sel.pend.length,
+          semSistema: linhas.filter(
+            (l) => !l.sistema_abastecimento && l.status === 'pendente' && l.data >= sel.q.ini && l.data <= sel.q.fim,
+          ).length,
+          situacao: s,
+        },
+      });
+    } catch (e) {
+      setAviso(['erro', e?.message ?? 'Não foi possível abrir o fechamento.']);
+    } finally {
+      setGerando(false);
+    }
+  };
+  // Confirmou: monta o PDF, grava o envio no banco e só depois baixa. Se o banco recusar, nenhum PDF sai.
+  const fechar = async (motivo) => {
+    const { ls, d } = confirmar;
+    setGerando(true);
+    setConfirmar({ ...confirmar, erro: null });
+    try {
+      const pdf = await montarPdf(ls, d.complemento);
+      const novos = await api.marcarEnviado(
+        sistema,
+        d.q.venc,
+        ls.map((l) => l.id),
+        motivo,
       );
-    m.length
-      ? setConfirmar({
-          tipo: 'gerar',
-          m,
-        })
-      : gerar(false);
+      setConfirmar(null);
+      setEnvios(novos);
+      try {
+        await salvarArquivo(nomePdf(d.complemento), pdf);
+        setAviso([
+          'ok',
+          `Fechamento feito: ${NOME_SISTEMA[sistema]}, ${reais(d.total)}, pagamento em ${dataBr(d.q.venc)}. O PDF foi baixado; agora é só mandar ao financeiro.`,
+        ]);
+      } catch {
+        setAviso(['erro', 'O fechamento foi gravado, mas o PDF não baixou. Clique em “Baixar PDF completo de novo”.']);
+      }
+    } catch (e) {
+      setConfirmar({ tipo: 'gerar', ls, d, erro: e?.message ?? 'Não foi possível gerar o PDF.' });
+    } finally {
+      setGerando(false);
+    }
   };
   const prazo = (q) => {
     const n = diasAte(q.venc);
@@ -266,6 +297,13 @@ function Consolidado({ api, linhas, onVer }) {
               <p className="fin-ok">
                 {'✓ Enviado ao financeiro em '}
                 {dataHora(sel.e.em)}
+                {sel.e.por ? ` por ${sel.e.por}` : ''}
+              </p>
+            )}
+            {sel.e?.motivo && (
+              <p className="c-muted">
+                {'Motivo do atraso: '}
+                {sel.e.motivo}
               </p>
             )}
             {sel.estado === 'complemento' && (
@@ -278,23 +316,27 @@ function Consolidado({ api, linhas, onVer }) {
                 {reais(soma(sel.falta))}.
               </p>
             )}
-            {sel.estado === 'enviar' && <p>Ao gerar o PDF, este consolidado fica verde: enviado ao financeiro.</p>}
-            {confirmar?.tipo === 'gerar' ? (
-              <div className="fin-conf">
-                {confirmar.m.map((t) => (
-                  <p key={t}>{t}</p>
-                ))}{' '}
-                <div>
-                  {' '}
-                  <button className="c-btn" onClick={() => setConfirmar(null)}>
-                    Voltar
-                  </button>{' '}
-                  <button className="c-btn c-btn-primario" onClick={() => gerar(false)}>
-                    Gerar mesmo assim
-                  </button>
-                </div>
-              </div>
-            ) : confirmar?.tipo === 'desfazer' ? (
+            {(sel.estado === 'enviar' || sel.estado === 'complemento') &&
+              (cedo ? (
+                <p className="fin-trava">
+                  <b>
+                    {'🔒 Abre em '}
+                    {dataBr(liberaEm(sel.q.venc))}
+                  </b>
+                  <br />
+                  {'O fechamento só pode ser feito de '}
+                  {dataBr(liberaEm(sel.q.venc)).slice(0, 5)}
+                  {' a '}
+                  {dataBr(sel.q.venc).slice(0, 5)}, nos 3 dias até o vencimento.
+                </p>
+              ) : hoje > sel.q.venc ? (
+                <p className="fin-trava">
+                  <b>Fechamento atrasado.</b> O vencimento já passou: para fechar, será preciso escrever o motivo.
+                </p>
+              ) : (
+                <p>Dentro do prazo. Ao gerar o PDF, este consolidado fica verde: enviado ao financeiro.</p>
+              ))}
+            {confirmar?.tipo === 'desfazer' ? (
               <div className="fin-conf">
                 {' '}
                 <p>Voltar este consolidado para “A enviar”?</p>{' '}
@@ -319,7 +361,7 @@ function Consolidado({ api, linhas, onVer }) {
             ) : (
               <React.Fragment>
                 {(sel.estado === 'enviar' || sel.estado === 'complemento') && (
-                  <button className="c-btn c-btn-primario fin-btn" disabled={gerando || !!fat} onClick={pedir}>
+                  <button className="c-btn c-btn-primario fin-btn" disabled={gerando || !!fat || cedo} onClick={pedir}>
                     {gerando
                       ? 'Gerando…'
                       : sel.estado === 'complemento'
@@ -331,7 +373,7 @@ function Consolidado({ api, linhas, onVer }) {
                   <small className="c-muted">Volte o faturamento para (Tudo) para gerar o PDF completo.</small>
                 )}
                 {sel.e && sel.ok.length > 0 && (
-                  <button className="c-btn" disabled={gerando} onClick={() => gerar(true)}>
+                  <button className="c-btn" disabled={gerando} onClick={baixarDeNovo}>
                     Baixar PDF completo de novo
                   </button>
                 )}
@@ -354,6 +396,15 @@ function Consolidado({ api, linhas, onVer }) {
                   </button>
                 )}
               </React.Fragment>
+            )}
+            {confirmar?.tipo === 'gerar' && (
+              <Fechamento
+                d={confirmar.d}
+                gerando={gerando}
+                erro={confirmar.erro ?? null}
+                onVoltar={() => setConfirmar(null)}
+                onConfirmar={fechar}
+              />
             )}
             {aviso && (
               <p role="status" className={aviso[0] === 'ok' ? 'c-ok-msg' : 'c-erro'}>

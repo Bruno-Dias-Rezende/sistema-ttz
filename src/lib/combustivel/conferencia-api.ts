@@ -5,13 +5,14 @@ const erroClaro = (e: { message?: string; code?: string } | null) => {
   if (/permission denied/i.test(m)) return new Error('Sem permissão no banco. Rode o bloco 6 (permissões) no SQL Editor do Supabase.');
   if (/Failed to fetch|NetworkError/i.test(m)) return new Error('Sem conexão com o servidor. Verifique a internet.');
   if (/JWT|token/i.test(m)) return new Error('Sua sessão expirou. Clique em Sair e entre de novo.');
+  if (/comb_envio_situacao|comb_hoje|comb_envios\.motivo|p_motivo/i.test(m)) return new Error('Falta a trava do fechamento no banco. Rode o bloco 13 no SQL Editor do Supabase.');
   if (/comb_v_planilha|comb_centros_custo|comb_municipios|comb_envios|perfil|schema cache|does not exist/i.test(m)) return new Error('O banco ainda não tem a versão 4. Rode o bloco 10 no SQL Editor do Supabase.');
   return new Error(m);
 };
 // Conferência: usa o login do Supabase Auth + RLS (só quem está em comb_conferentes enxerga os dados).
 import { supabaseBrowser } from '@/lib/supabase/browser';
 import { linhaPlanilha } from './linha';
-import type { Abastecimento, ConferenciaApi, Evento, HistVinculo, LinhaPlanilha, MotoristaVinculo, Municipio, PostoProximo, QuemDirigia, Resp, TabelaCadastro, VinculoLinha } from './tipos';
+import type { Abastecimento, ConferenciaApi, Evento, HistVinculo, LinhaPlanilha, MotoristaVinculo, Municipio, PostoProximo, QuemDirigia, Resp, SituacaoEnvio, TabelaCadastro, VinculoLinha } from './tipos';
 import { DOMINIO_INTERNO } from './usuario';
 
 // a API do Supabase devolve no máximo 1.000 linhas por vez: busca todas as páginas
@@ -47,9 +48,9 @@ async function servidor(acao: string, corpo: BodyInit, json = false): Promise<{ 
 }
 
 async function envios() {
-  const { data, error } = await supabaseBrowser().from('comb_envios').select('sistema, venc, ids, em');
+  const { data, error } = await supabaseBrowser().from('comb_envios').select('*');
   if (error) throw erroClaro(error);
-  return Object.fromEntries((data ?? []).map((e) => [`${e.sistema}|${e.venc}`, { em: e.em as string, ids: e.ids as string[] }]));
+  return Object.fromEntries((data ?? []).map((e) => [`${e.sistema}|${e.venc}`, { em: e.em as string, ids: e.ids as string[], por: (e.por ?? null) as string | null, motivo: (e.motivo ?? null) as string | null }]));
 }
 
 export const conferenciaApi: ConferenciaApi = {
@@ -125,8 +126,13 @@ export const conferenciaApi: ConferenciaApi = {
   },
 
   envios,
-  async marcarEnviado(sistema, venc, ids) {
-    const { error } = await supabaseBrowser().rpc('comb_marcar_envio', { p_sistema: sistema, p_venc: venc, p_ids: ids });
+  async situacaoEnvio(venc) {
+    const { data, error } = await supabaseBrowser().rpc('comb_envio_situacao', { p_venc: venc });
+    if (error) throw erroClaro(error);
+    return data as SituacaoEnvio;
+  },
+  async marcarEnviado(sistema, venc, ids, motivo) {
+    const { error } = await supabaseBrowser().rpc('comb_marcar_envio', { p_sistema: sistema, p_venc: venc, p_ids: ids, p_motivo: motivo });
     if (error) throw erroClaro(error);
     return envios();
   },
