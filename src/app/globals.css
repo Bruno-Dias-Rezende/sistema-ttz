@@ -451,7 +451,7 @@ select.m-input { appearance: auto; }
 .fin-sis button.ativo { background: var(--cor-primaria); border-color: var(--cor-primaria); color: #fff; }
 .fin-lotes { display: grid; grid-template-columns: repeat(auto-fill, minmax(218px, 1fr)); gap: 10px; }
 .lote { --c: var(--cor-erro); --f: var(--cor-erro-clara); text-align: left; display: flex; flex-direction: column; gap: 3px; border: 2px solid transparent; border-radius: var(--raio); background: var(--f); padding: 12px 14px; }
-.lote-enviado { --c: var(--cor-ok); --f: var(--cor-ok-clara); } .lote-vazio { --c: var(--cor-texto-2); --f: var(--cor-fundo); }
+.lote-espera { --c: #8a5a00; --f: #fff3c4; } .lote-enviado { --c: var(--cor-ok); --f: var(--cor-ok-clara); } .lote-vazio { --c: var(--cor-texto-2); --f: var(--cor-fundo); }
 .lote-sel { border-color: var(--c); }
 .lote-st { align-self: flex-start; background: var(--c); color: #fff; font-size: 13px; font-weight: 700; border-radius: 999px; padding: 2px 10px; margin-bottom: 3px; }
 .lote strong { font-size: 22px; font-variant-numeric: tabular-nums; } .lote small { font-size: 13px; color: #4b535d; }

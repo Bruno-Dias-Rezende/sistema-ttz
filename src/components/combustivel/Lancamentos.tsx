@@ -69,6 +69,20 @@ function Consolidado({ api, linhas, onVer }) {
     lotes.find((x) => x.q.venc === vencSel) ?? devem.find((x) => x.q.venc >= hoje && !x.aberto) ?? devem[0] ?? lotes.at(-1);
   const faturamentos = sel ? [...new Set(sel.ok.map((l) => l.faturamento).filter(Boolean))].sort() : [];
   const visiveis = sel ? sel.ok.filter((l) => !fat || l.faturamento === fat) : [];
+  // amarelo = ainda não pode fechar; vermelho = pode (ou já devia); verde = enviado
+  const espera = (x) => (x.estado === 'enviar' || x.estado === 'complemento') && hoje < liberaEm(x.q.venc);
+  const etiqueta = (x) =>
+    x.estado === 'enviado'
+      ? '✓ Enviado ao financeiro'
+      : x.estado === 'vazio'
+        ? 'Nada aprovado ainda'
+        : espera(x)
+          ? '🔒 Ainda não pode fechar'
+          : x.estado === 'complemento'
+            ? 'Falta complemento'
+            : hoje > x.q.venc
+              ? 'Atrasado: falta enviar'
+              : 'Pode fechar agora';
   const cedo = !!sel && hoje < liberaEm(sel.q.venc);
   const trocar = (s) => {
     setSistema(s);
@@ -190,7 +204,7 @@ function Consolidado({ api, linhas, onVer }) {
         {lotes.map((x) => (
           <button
             key={x.q.venc}
-            className={`lote lote-${x.estado} ${sel === x ? 'lote-sel' : ''}`}
+            className={`lote lote-${espera(x) ? 'espera' : x.estado} ${sel === x ? 'lote-sel' : ''}`}
             aria-pressed={sel === x}
             onClick={() => {
               setVencSel(x.q.venc);
@@ -201,14 +215,7 @@ function Consolidado({ api, linhas, onVer }) {
           >
             {' '}
             <span className="lote-st">
-              {
-                {
-                  enviado: '✓ Enviado ao financeiro',
-                  enviar: 'A enviar',
-                  complemento: 'Falta complemento',
-                  vazio: 'Nada aprovado ainda',
-                }[x.estado]
-              }
+              {etiqueta(x)}
             </span>{' '}
             <b>
               {'Vencimento '}
@@ -221,6 +228,7 @@ function Consolidado({ api, linhas, onVer }) {
               {' a '}
               {dataBr(x.q.fim).slice(0, 5)}
               {x.estado === 'enviado' ? '' : ` · ${prazo(x.q)}`}
+              {espera(x) ? `. Fecha de ${dataBr(liberaEm(x.q.venc)).slice(0, 5)} a ${dataBr(x.q.venc).slice(0, 5)}` : ''}
             </small>
             {x.pend.length > 0 && (
               <small>
